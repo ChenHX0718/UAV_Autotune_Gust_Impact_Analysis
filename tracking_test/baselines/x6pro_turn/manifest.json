@@ -1,0 +1,26 @@
+{
+  "commit": "1511f27194f1dcc3728270883047bdf022b3fd53",
+  "binary_sha256": "3fe8ce8c37cb4e5d025212b50b225aaac17638fb9d67a66d61d5cc4be05e24b3",
+  "controller_sha256": "0b199c64d4e37dfb03528224b35246526e664c7a5467cbccd4618092ddf43257",
+  "cases": {
+    "35": {
+      "name": "20261218_162527_544_Replay_turn_x6pro_native",
+      "sha256": "4e03d341557731b2da1c70f77098bd7d59b757ec679b217444a84d6446f5313e"
+    },
+    "50": {
+      "name": "20261218_173738_420_Replay_turn_x6pro_native",
+      "sha256": "44586abb4260edb092784e9166a9a56cb8fc866a43ada56756413b369b3c4fdc"
+    },
+    "70": {
+      "name": "20261218_174205_355_Replay_turn_x6pro_native",
+      "sha256": "76863d4afab81c9cc905d510acab1ab0551f8dbfd72328e8bdb32c4240f62a5c"
+    },
+    "100": {
+      "name": "20261218_174635_649_Replay_turn_x6pro_native",
+      "sha256": "672fb2efb8af8bd35afc9e21b96a9ef143d69e5861232d3f372db35643c23031"
+    }
+  },
+  "config_sha256": "a1e7b5809ef71fc05a6a767f151789fdb2b49c3d36174f6f7836d663312f50e6",
+  "settings_sha256": "8a7acf4e19f3669a3a131d84468767ad216e09369197ebb217c7f4e87600d1e5",
+  "samples_sha256": "06aaa1135f094dffa0771ef223d4720f594a5b53f0b692ac0ce71f1fbad5e1bd"
+}

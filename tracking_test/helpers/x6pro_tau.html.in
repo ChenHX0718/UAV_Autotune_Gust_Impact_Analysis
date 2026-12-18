@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>副翼时间常数对滚转响应的影响 · X6 Pro</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#152e42;font:15px/1.7 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1210px;margin:auto;padding:21px 28px}header{background:#112f46;color:white}h1,h2,p{margin:0}h1{font-size:27px}h2{font-size:18px;margin-bottom:8px}small,.muted{font-size:13px;color:#586f7c}header small{font:bold 13px Consolas;color:#86dfd7;letter-spacing:1.2px}header p{color:#d1e4eb;font-size:14px}
+article,section,.metric{background:white;border:1px solid #d9e4e9;border-radius:10px;margin-bottom:14px;padding:16px 19px}
+nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}nav{margin-bottom:14px}
+button{border:1px solid #baced9;border-radius:6px;padding:7px 15px;background:white;color:#163d54;font:inherit;cursor:pointer}button.on{background:#08666a;color:white;border-color:#08666a}
+.note{background:#fff1de;color:#794115;border-left:4px solid #e99938;padding:10px 14px;margin-bottom:16px}
+.done{background:#dcf1ed;color:#145f59;border-color:#0a8a7f}
+.legend span{cursor:pointer;user-select:none}.legend .off{opacity:.48;text-decoration:line-through}.legend span:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{padding:11px 16px}.metric strong{font:600 24px/1.5 "Segoe UI";display:block}.legend{display:flex;gap:13px;flex-wrap:wrap;font-size:13px}.legend span{white-space:nowrap}.legend i{display:inline-block;width:21px;border-top:3px solid;vertical-align:middle;margin-right:5px}
+canvas{display:block;width:100%;height:226px;touch-action:pan-y}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;margin:10px 0}th,td{text-align:right;padding:7px 11px;border-bottom:1px solid #e0e7ed;font-size:14px}th{background:#eaf1f5;font-weight:500}td:first-child,th:first-child{text-align:left}
+p+p{margin-top:9px}a{color:#026b71;text-underline-offset:3px}code{font:14px Consolas;word-break:break-word;color:#174861}summary{cursor:pointer;font-weight:600;color:#135771}#tip{font-size:13px;color:#4a6576}
+.paired{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.paired article{min-width:0}.paired .row{align-items:flex-start;flex-direction:column}.legend strong{display:inline-block;min-width:3.8em;text-align:right}.metric strong{font-size:22px}.metric strong em{font-style:normal;color:#305bd0}.metric strong i{font:400 18px "Segoe UI";color:#718698;padding:0 8px}.paired p{color:#425f70;font-size:13px}.paired b{font-size:16px}.callout{padding:12px 17px;color:#294660;background:#e5eef9;border-left:4px solid #4973c7;margin-bottom:14px}.callout a{white-space:nowrap}
+@media(max-width:900px){.paired{grid-template-columns:1fr;gap:0}.metric strong{font-size:18px}}
+@media(max-width:710px){main{padding:14px 9px}.metrics{grid-template-columns:1fr;gap:0;margin-bottom:12px}.metric{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 9px;margin-bottom:4px}.metric strong{font-size:17px;white-space:nowrap}button{padding:6px 9px}h1{font-size:22px}article,section{padding:12px}canvas{height:192px}.legend{gap:5px 10px}.legend strong{min-width:3em}}
+.tauMode .legend strong{min-width:3.15em}
+.tauMode canvas{height:220px}.tauMode article{padding:12px 18px}
+.tauMode .metric strong{font-size:21px}.tauMode .metric em{color:#b44132}
+.tauMode .row{row-gap:3px}.tauMode th,.tauMode td{padding:7px 10px}
+.tauMode .closest{background:#e0f3ef;color:#055d59;font-weight:600}
+.tauMode .flight{background:#f1f8f7}.tauMode .secondary{font-size:14px;color:#516777}
+.tauMode #graphs h2 small{display:inline-block;margin-left:12px;font-weight:400}
+.tauMode #graphs section p{margin-top:6px}.tauMode .deltaPlot canvas{height:180px}
+.tauMode .tauName{font-weight:600}
+@media(max-width:710px){
+ .tauMode article,.tauMode section{padding:10px}.tauMode .legend{gap:4px 10px}.tauMode canvas{height:190px}
+ .tauMode .metric{display:grid;grid-template-columns:1fr auto;row-gap:0}
+ .tauMode .metric strong{font-size:18px;grid-area:1/2/3/3}.tauMode .metric small{font-size:12px}
+ .tauMode #graphs h2 small{display:block;margin-left:0}
+}
+
+#tabs{display:flex;flex-wrap:wrap;gap:6px}nav a{font-size:14px}
+@media print{nav,#tip{display:none}article,section{break-inside:avoid}}
+</style>
+<body class="tauMode">
+<header><main><small>X6 PRO　 /　 <span id="mode"></span>　 /　 实飞参考 00000015.BIN</small>
+<h1>副翼时间常数对滚转响应的影响</h1>
+<p>转弯换向闭环回放　·　ArduPlane 4.7.0　·　左右副翼同步调整　·　35、50、70、100 ms</p></main></header>
+<main>
+<div class="note done" id="status"></div>
+<nav><div id="tabs"><button data-window="detail">换向放大</button><button data-window="focus">换向局部</button><button data-window="turn">完整转弯</button></div>
+<div><a href="turn_tau_summary.csv">指标 CSV</a>　<a href="turn_tau_samples.csv">曲线 CSV</a></div></nav>
+<div class="metrics" id="cards"></div>
+<div class="row" style="margin:0 0 9px"><div id="guide" class="muted"></div><div id="tip"></div></div>
+<div id="graphs"></div>
+<noscript>请打开浏览器的 JavaScript 支持以查看交互图，或查看同目录的指标表。</noscript></main>
+<script>
+const D=@@DATA@@;
+const $=id=>document.getElementById(id),ev=1517.770335;
+const kind='tau';
+$('mode').textContent=D.mode;
+let view='focus',L,H,base,hover=null,plots=[];
+const fix=(v,n=2)=>v==null?'—':v.toFixed(n), tab=arr=>'<tr>'+arr.map(u=>'<td>'+u+'</td>').join('')+'</tr>';
+function drawAll(){for(let fn of plots)fn();$('tip').textContent=hover==null?'点击图例显隐曲线，移动鼠标同步读数':'横轴 '+fix(hover-base,3)+' s　日志 '+fix(hover,3)+' s'}
+function plot(label,sets,hold=false,paired=null,pulse=null){
+ const el=document.createElement('article');el.innerHTML='<div class="row"><b>'+label+'</b><div class="legend">'+sets.map(([name,col,arr,dash])=>'<span style="color:'+col+'"><i style="border-top-style:'+(dash?'dashed':'solid')+'"></i>'+name+' <strong></strong></span>').join('')+'</div></div><canvas></canvas>';
+ (paired?paired.container:$('graphs')).append(el);const cv=el.querySelector('canvas'),legend=el.querySelectorAll('strong');
+ if(paired){
+  const q=paired.metric,cap=document.createElement('p');
+  cap.textContent='模型 '+fix(q.p_min)+' °/s　·　IMU '+fix(q.imup_min)+' °/s　·　负峰间隔 '+fix(q.peak_dt_ms,0)+' ms';
+  el.append(cap)
+ }
+ const hide=new Set();
+ el.querySelectorAll('.legend span').forEach((s,i)=>{
+  s.tabIndex=0;s.setAttribute('role','button');s.setAttribute('aria-pressed','true');
+  s.onclick=()=>{if(hide.has(i))hide.delete(i);else hide.add(i);s.classList.toggle('off',hide.has(i));s.setAttribute('aria-pressed',String(!hide.has(i)));draw()};
+  s.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();s.click()}};
+ });
+ const vals=(paired?paired.common:sets).flatMap(s=>s[2].filter(p=>p[0]>=L&&p[0]<=H).map(p=>p[1]));
+ if(pulse?.limits)vals.push(...pulse.limits);
+ const mn=Math.min(...vals),mx=Math.max(...vals),unit=(mx-mn||1)/5,pow=10**Math.floor(Math.log10(unit)),step=pow*([1,2,2.5,5,10].find(x=>x*pow>=unit)||10),bottom=Math.floor((mn-.1*unit)/step)*step,top=Math.ceil((mx+.1*unit)/step)*step;
+ function draw(){
+  const w=cv.clientWidth,h=cv.clientHeight,scale=devicePixelRatio||1;
+  if(cv.width!==Math.round(w*scale)||cv.height!==Math.round(h*scale)){cv.width=Math.round(w*scale);cv.height=Math.round(h*scale)}
+  const ctx=cv.getContext('2d'),X=t=>52+(w-76)*(t-L)/(H-L),Y=y=>12+(h-39)*(top-y)/(top-bottom);
+  ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,w,h);ctx.font='12px Segoe UI';ctx.fillStyle='#4d6577';
+  function grid(x1,y1,x2,y2,c='#e1e8ed'){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=1;ctx.strokeStyle=c;ctx.stroke()}
+  ctx.textAlign='right'; for(let y=bottom;y<=top+step*.01;y+=step){grid(52,Y(y),w-24,Y(y),Math.abs(y)<1e-6?'#b4c7d4':'#e1e8ed');ctx.fillText(+y.toFixed(3),45,Y(y)+4)}
+  const dx=(view==='detail'?.1:view==='focus'?.5:view==='turn'?2:5)*(w<385?2:1);
+  ctx.textAlign='center';for(let t=Math.ceil((L-base)/dx-1e-7)*dx;t<=H-base+.0001;t+=dx){grid(X(base+t),12,X(base+t),h-27);ctx.fillText(+t.toFixed(2),X(base+t),h-8)}
+  ctx.save();ctx.beginPath();ctx.rect(52,12,w-76,h-39);ctx.clip();
+  if(view!=='cruise'){ctx.setLineDash([4,4]);grid(X(ev),12,X(ev),h-27,'#7e8d97');ctx.setLineDash([])}
+  if(pulse?.trim){ctx.setLineDash([5,4]);grid(52,Y(pulse.trim),w-24,Y(pulse.trim),'#8595a1');ctx.setLineDash([])}
+  if(hover!=null)grid(X(hover),12,X(hover),h-27,'#538197');
+  sets.forEach(([name,col,points,dash],i)=>{
+   if(hide.has(i)){legend[i].textContent='';return}
+   const stepped=hold||name==='实飞目标';
+   ctx.lineWidth=kind==='tau'&&name==='实飞'?3.2:dash?1.8:2.2;ctx.strokeStyle=col;ctx.setLineDash(dash?[6,4]:[]);ctx.beginPath();let last=null,lastY,near;
+   for(let [t,y] of points){
+    if(t<L-.1||t>H+.1)continue;
+    if(last==null||t-last>.09)ctx.moveTo(X(t),Y(y));else{if(stepped)ctx.lineTo(X(t),Y(lastY));ctx.lineTo(X(t),Y(y))}
+    last=t;lastY=y;if(hover!=null&&(stepped?t<=hover:(!near||Math.abs(hover-t)<Math.abs(hover-near[0]))))near=[t,y]
+   }
+   ctx.stroke();ctx.setLineDash([]);legend[i].textContent=near?fix(near[1],pulse?0:2):'';
+   if(pulse?.trim&&view!=='turn'){
+    for(const [t,y] of points){
+     if(t<L||t>H)continue;
+     ctx.beginPath();ctx.arc(X(t),Y(y),view==='detail'?3.1:1.8,0,2*Math.PI);
+     ctx.fillStyle=col;ctx.fill();
+    }
+   }
+   if(paired){
+    const m=paired.metric,key=i===0?'p':'imup';
+    ctx.beginPath();ctx.arc(X(ev+m[key+'_min_time']),Y(m[key+'_min']),i===0?6:3.4,0,Math.PI*2);
+    ctx.fillStyle=i===0?'white':col;ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=1.7;ctx.stroke()
+   }
+   if(near){ctx.fillStyle=col;ctx.beginPath();ctx.arc(X(near[0]),Y(near[1]),3.7,0,Math.PI*2);ctx.fill()}
+  });ctx.restore()
+ }
+ cv.onpointermove=e=>{hover=L+(H-L)*Math.min(1,Math.max(0,(e.clientX-cv.getBoundingClientRect().left-52)/(cv.clientWidth-76)));drawAll()};
+ cv.onpointerleave=()=>{hover=null;drawAll()};plots.push(draw)
+}
+function renderTau(d){
+ const {rows,series}=D.tau, sims=rows.slice(1), f=rows[0], b=sims[0], last=sims[sims.length-1];
+ const palette={F:'#08736c',35:'#2c55cc',50:'#a65c00',70:'#8439a7',100:'#c43932'};
+ const label=m=>m.case==='F'?'实飞':m.tau_ms+' ms';
+ const name=m=>'<span class="tauName" style="color:'+palette[m.case]+'">'+label(m)+'</span>';
+ const curves={F:d.F,35:d.X,...series};
+ const line=(m,key)=>[label(m),palette[m.case],curves[m.case][key],m.tau_ms===50||m.tau_ms===70];
+ const block=html=>$('graphs').insertAdjacentHTML('beforeend',html);
+ const signed=(x,n=0)=>(x>0?'+':'')+fix(x,n);
+ const table=(cols,body)=>'<div class="scroll"><table><thead><tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>';
+ const best=key=>sims.reduce((r,m)=>m[key]<r[key]?m:r);
+ const card=(title,key,n,unit)=>'<div class="metric"><small>'+title+' · '+unit+'</small><strong>'+fix(b[key],n)+'<i>→</i><em>'+fix(last[key],n)+'</em></strong><small>实飞 '+fix(f[key],n)+'　组间变化 '+signed(last[key]-b[key],n)+'</small></div>';
+ const closest=sims.reduce((r,m)=>Math.abs(m.p_min-f.p_min)<Math.abs(r.p_min-f.p_min)?m:r);
+ const bestP=best('p_rmse_3s'),bestRoll=best('roll_rmse_3s');
+ const verdict=bestP===bestRoll?label(bestP)+' 组的角速度与滚转角均方根误差最小。':'角速度和滚转角均方根误差最小的分别为 '+label(bestP)+' 和 '+label(bestRoll)+'。';
+ $('status').textContent='四组闭环回放仅改变左右副翼时间常数。换向后 3 s 内，'+verdict+'35 → 100 ms 的角速度到峰时间变化为 '+signed(last.p_time_ms-b.p_time_ms)+' ms。';
+ $('cards').innerHTML=card('滚转角速度负峰','p_min',2,'°/s')+card('角速度到峰时间','p_time_ms',0,'ms')+card('最小滚转角','roll_min',2,'°');
+ $('guide').textContent=(view==='turn'?'横轴从实飞 1513 s 起算，虚线为换向时刻。':'横轴单位 s，0 为实飞滚转目标由正转负的时刻。')+'卡片和峰值表固定取换向后 3 s，不平移曲线。';
+ plot('滚转角速度 p · IMU 0 / °/s',rows.map(m=>line(m,'imup')));
+ plot('滚转角 φ · ATT / °',[['实飞目标','#707e8e',d.F.cmd,true],...rows.map(m=>line(m,'roll'))]);
+ block('<section id="tauPeaks"><h2>换向后的幅值与时刻<small>以实飞目标换向为 0 ms</small></h2>'+
+  table(['工况','角速度负峰 °/s','到峰 ms','比实飞晚 ms','滚转角过零 ms','最小滚转角 °','到最小角 ms'],
+   rows.map(m=>tab([name(m),fix(m.p_min),fix(m.p_time_ms,0),m===f?'—':signed(m.p_time_ms-f.p_time_ms),fix(m.zero_ms,0),fix(m.roll_min),fix(m.roll_time_ms,0)]).replace('<tr>',m===f?'<tr class="flight">':'<tr>')))+
+  '<p class="secondary">角速度取机体系陀螺 X 轴，滚转角取姿态估计。过零时刻在相邻两个滚转角样本之间线性估计。两种负峰直接取各自的原始记录点，采样间隔约 20 和 40 ms，读数精度受此限制。</p></section>');
+ const keys=['p_rmse_3s','roll_rmse_3s','p_rmse_17s','roll_rmse_17s'];
+ block('<section id="tauErrors"><h2>与实飞的均方根误差（RMSE）<small>每列最小值用绿色标出</small></h2>'+
+  table(['副翼 τ','换向 3 s · p (°/s)','换向 3 s · φ (°)','转弯 17 s · p (°/s)','转弯 17 s · φ (°)'],
+   sims.map(m=>'<tr><td>'+name(m)+'</td>'+keys.map(k=>'<td'+(m===best(k)?' class="closest"':'')+'>'+fix(m[k],3)+'</td>').join('')+'</tr>'))+
+  '<p>只看角速度负峰，最接近实飞的是 <b>'+label(closest)+'</b>，幅值仍相差 '+fix(Math.abs(closest.p_min-f.p_min))+' °/s。比较整个换向过程时，'+verdict+'单次转弯无法单独辨识真机的带载时间常数。</p></section>');
+ block('<section id="tauChanges"><h2>相对 35 ms 的变化<small>正值表示增加或推迟</small></h2>'+
+  table(['副翼 τ','负峰幅值变化 °/s','到峰变化 ms','过零变化 ms','最小角变化 °','最大 |Δp| °/s','最大 |Δφ| °'],
+   sims.slice(1).map(m=>tab([name(m),signed(Math.abs(m.p_min)-Math.abs(b.p_min),2),signed(m.p_time_ms-b.p_time_ms),signed(m.zero_ms-b.zero_ms),signed(m.roll_min-b.roll_min,2),fix(m.p_max_abs_change_3s),fix(m.roll_max_abs_change_3s)])))+
+  '<p class="secondary">表中前四列分别比较各组的特征值。最后两列逐时刻计算各组与 35 ms 组的差，在换向后 3 s 内取绝对值最大值。即使峰值相近，到峰时刻不同也会造成明显的瞬时差异。</p></section>');
+ for(const [key,title] of [['imup','相对 35 ms 的角速度变化 Δp / °/s'],['roll','相对 35 ms 的滚转角变化 Δφ / °']]){
+  plot(title,sims.slice(1).map(m=>line(m,'delta_'+key)));
+  $('graphs').lastElementChild.classList.add('deltaPlot')
+ }
+ const wings=m=>fix(m.left_peak_deg)+' / '+fix(m.right_peak_deg);
+ block('<section id="tauActuator"><h2>副翼变慢时，飞控给出的指令也会改变<small>换向后 3 s · 仅仿真</small></h2>'+
+  table(['副翼 τ','左 / 右最高 PWM (μs)','左 / 右舵角峰值 (°)','左 / 右舵角到峰 (ms)','IMU 到峰 (ms)'],
+   sims.map(m=>tab([name(m),m.C1_max_us+' / '+m.C5_max_us,wings(m),fix(m.left_peak_ms,0)+' / '+fix(m.right_peak_ms,0),fix(m.p_time_ms,0)])))+
+  '<p>四组的姿态指令相同，飞控根据各自的实时反馈调整 PWM。闭环中，时间常数增大并不意味着舵角峰值会同比减小。</p>'+
+  '<p class="secondary">PWM 取行程比例换算前的 C1、C5 原始输出。舵角取模型中各侧绝对值最大的记录并保留正负号。各列峰值独立取样，不能据此推算真机舵角或固定延迟。</p></section>');
+ block('<section id="tauSource"><h2>本次试验如何控制变量</h2>'+
+  '<p>以 35 ms 为基准。四组使用同一份滚转与俯仰指令，飞控根据各自反馈重新计算 PWM。升降舵与方向舵保持 35 ms，副翼纯延迟 4 ms、死区 5 μs、速率上限 370°/s、行程映射不变。</p>'+
+  '<p>实飞对照采用已发布的 AUTO 转弯片段，数值保留七位小数。仿真在无风 FBWA 下回放实飞姿态目标，使用相同的 '+D.parameter_count+' 项实飞参数和同一版固件。控制循环 50 Hz，舵机模型 200 Hz，SITL 接口 1000 Hz，陀螺低通 20 Hz。每组独立预热，换向开始时的飞机状态可以随副翼响应而改变。</p>'+
+  '<p>完整转弯覆盖 1513–1530 s，换向起点为 1517.770335 s。按实飞时间对仿真角速度线性插值，对滚转角取当时最新的仿真记录。原始曲线 CSV 中 F 代表实飞，数字代表副翼时间常数（ms）。仿真在窗口前后各保留一个采样点供边界配对，以 in_turn_window 标注统计范围。</p>'+
+  '<p><a href="turn_tau_summary.csv">四组指标 CSV</a>　<a href="turn_tau_samples.csv">实飞与仿真曲线 CSV</a></p>'+
+  '<details><summary>模型与日志核验记录</summary><p>按各组进入模型的 PWM 复算左右副翼舵角，与仿真舵角逐点核对。表中的复算误差仅检验仿真参数是否生效，真机未提供舵角测量。飞控角速度与模型真值分别取自 SITL 日志和六自由度模型。</p>'+
+  table(['副翼 τ','左 / 右复算最大误差 °','模型 p 负峰 °/s','IMU p 负峰 °/s','飞控目标转负 ms'],
+   sims.map(m=>tab([name(m),m.left_check_deg.toExponential(1)+' / '+m.right_check_deg.toExponential(1),fix(m.plant_p_min),fix(m.p_min),fix(m.target_ms,0)])))+
+  '<p>本次计算使用'+D.mode+'的数据。仿真来源和固件校验信息见同目录的 provenance.json。</p></details></section>');
+ drawAll()
+}
+function render(){
+ [L,H,base]=view==='focus'?[ev-.5,ev+3,ev]:view==='detail'?[ev-.1,ev+.8,ev]:[1513,1530,1513];
+ document.querySelectorAll('#tabs button').forEach(b=>{
+  const on=b.dataset.window===view;
+  b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))
+ });
+ $('graphs').innerHTML='';plots=[];hover=null;renderTau(D.turn)
+}
+$('tabs').onclick=e=>{if(e.target.dataset.window){view=e.target.dataset.window;render()}};
+addEventListener('resize',drawAll);render();
+</script></body></html>

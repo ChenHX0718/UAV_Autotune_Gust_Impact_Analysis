@@ -7,6 +7,7 @@ the measured closed-loop warmup clock; never estimate an alignment lag.
 import argparse
 import json
 import re
+import os
 from pathlib import Path
 
 import matplotlib
@@ -572,7 +573,7 @@ def main():
     root = args.tracking_root.resolve(strict=True)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    font = Path("C:/Windows/Fonts/msyh.ttc")
+    font = Path(os.environ.get("WINDIR", "")) / "Fonts" / "msyh.ttc"
     if font.is_file():
         fm.fontManager.addfont(str(font))
         plt.rcParams["font.family"] = fm.FontProperties(fname=str(font)).get_name()

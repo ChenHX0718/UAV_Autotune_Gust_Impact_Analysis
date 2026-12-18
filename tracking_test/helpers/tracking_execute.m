@@ -16,11 +16,11 @@ if startsWith(cfg.profile,"x6pro_")
     restorePath = onCleanup(@()path(savedPath));
     addpath(fullfile(projectRoot,"matlab"),"-begin");
     assert(~isfield(cfg,"turn_factor"),"X6Pro:Locked","Flight profile cannot use tuning overrides.");
-    cfg.profile_override_file = fullfile(trackingRoot,"configs","x6pro_controller.param");
-    flightParams = uav.readParamFile(cfg.profile_override_file);
+    cfg.profile_override_file = "configs/x6pro_controller.param";
+    flightParams = uav.readParamFile(fullfile(trackingRoot,cfg.profile_override_file));
 elseif cfg.profile == "flightlog_matched"
-    cfg.profile_override_file = fullfile(trackingRoot,"configs","flightlog_matched.param");
-    if ~isfile(cfg.profile_override_file)
+    cfg.profile_override_file = "configs/flightlog_matched.param";
+    if ~isfile(fullfile(trackingRoot,cfg.profile_override_file))
         error("Tracking:NoFlightProfile","缺少核对后的 flightlog_matched.param，B 方案未启动。");
     end
 end

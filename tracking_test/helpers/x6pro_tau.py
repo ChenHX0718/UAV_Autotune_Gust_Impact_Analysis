@@ -12,18 +12,32 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def verify_run(reference, run, tau):
-    """Reject mixed flight windows, controller profiles, aircraft or binaries."""
+def run_path(campaign, entry):
+    """New lists are relative to the campaign. Recognize relocated legacy Windows lists."""
+    name = entry.strip().replace(chr(92), "/")
+    path = Path(name)
+    if path.is_absolute() or name[1:3] == ":/":
+        local = campaign.parent / path.name
+        return local if local.is_dir() else path
+    return (campaign / path).resolve()
+
+
+def common_settings(run, tau):
     cfg = read(run / "config.json")
     init = read(run / "initial_conditions.json")
     if tau != 35:
         if (cfg.pop("aileron_tau_ms") != tau or init.pop("aileron_tau_ms") != tau
                 or init.pop("actuator_time_constant_s") != [0, tau/1000, tau/1000, .035, .035]):
             raise ValueError(f"Unexpected actuator time constants in {run}")
-    if (cfg != read(reference / "config.json") or cfg["profile"] != "x6pro_native"
-            or cfg["replay"]["output_label"] != "turn"
-            or init != read(reference / "initial_conditions.json")
+    if (cfg["profile"] != "x6pro_native" or cfg["replay"]["output_label"] != "turn"
             or init["actuator_fidelity"] != "ENGINEERING"):
+        raise ValueError(f"Unexpected configuration in {run}")
+    return cfg, init
+
+
+def verify_run(reference, run, tau, reference_tau=35):
+    """Reject mixed flight windows, controller profiles, aircraft or binaries."""
+    if common_settings(run, tau) != common_settings(reference, reference_tau):
         raise ValueError(f"Unmatched initialization in {run}")
     for file in ("link_config.json", "command_schedule.csv", "parameter_snapshot.param"):
         if (run / file).read_bytes() != (reference / file).read_bytes():
@@ -121,10 +135,14 @@ def aileron_metrics(run, trace, origin, event):
     link = pd.read_csv(run / "native_link.csv").drop_duplicates("model_frame", keep="last")
     rec = read(run / "run_record.json")
     # Same pre-travel-map PWM clock as the native source of the PWM panel.
-    times = link.json_timestamp_s + origin - rec["actual_warmup_s"] - .02
+    return actuator_peaks(trace, link, rec["actual_warmup_s"], origin, event)
+
+
+def actuator_peaks(trace, link, warmup, origin, event):
+    times = link.json_timestamp_s + origin - warmup - .02
     raw = link.loc[times.between(event, event+3)]
     if len(raw) < 149:
-        raise ValueError(f"Missing raw PWM near reversal in {run}")
+        raise ValueError(f"Missing raw PWM near reversal")
     result = {key+"_max_us": int(raw[key].max()) for key in ("C1", "C5")}
     relative = trace.time_s + origin - event
     for side in ("left", "right"):
@@ -136,14 +154,12 @@ def aileron_metrics(run, trace, origin, event):
 
 
 def sweep(out, reference, data, baseline_stats, params, event, window, native_run, imu_metrics, flight):
-    runs = [Path(p.strip()) for p in (out/"tau_runs.txt").read_text(encoding="utf-8-sig").splitlines()
+    runs = [run_path(out, p) for p in (out/"tau_runs.txt").read_text(encoding="utf-8-sig").splitlines()
             if p.strip()]
     if len(set(runs)) != len(TAUS) or len(runs) != len(TAUS) or runs[0] != reference:
         raise ValueError("Expected the archived native baseline followed by three unique runs")
     orig, start, end = window
-    rows = [dict(case="F", **event_metrics(data["F"], event))]
-    samples = [sample_table("F", data["F"], start, end, event)]
-    curves = {}
+    cases = []
     for tau, run in zip(TAUS, runs):
         verify_run(reference, run, tau)
         trace = pd.read_csv(run/"trace.csv")
@@ -156,12 +172,25 @@ def sweep(out, reference, data, baseline_stats, params, event, window, native_ru
             sub.mkdir(exist_ok=True, parents=True)
             s, stats, _, ti, imu, _ = native_run(run, "turn", sub, params, "X")
             imu_metrics(stats, "turn", flight, ti, imu)
-        row = dict(case=str(tau), tau_ms=tau, path=run.name, **event_metrics(s, event),
+        cases.append((tau, run.name, s, stats, left, right, aileron_metrics(run, trace, orig, event)))
+    return summarize(out, data, cases, event, window)
+
+
+def summarize(out, data, cases, event, window):
+    """One set of calculations for archived signals and new closed-loop simulations."""
+    if tuple(case[0] for case in cases) != TAUS:
+        raise ValueError("Expected 35, 50, 70, 100 ms in order")
+    _, start, end = window
+    rows = [dict(case="F", **event_metrics(data["F"], event))]
+    samples = [sample_table("F", data["F"], start, end, event)]
+    curves = {}
+    for tau, name, s, stats, left, right, peaks in cases:
+        row = dict(case=str(tau), tau_ms=tau, path=name, **event_metrics(s, event),
                    p_rmse_3s=stats["imup_vs_flight_3s_rmse"], roll_rmse_3s=stats["roll_3s_rmse"],
                    p_rmse_17s=stats["imup_vs_flight_rmse"], roll_rmse_17s=stats["roll_rmse"],
                    left_check_deg=left, right_check_deg=right, target_ms=stats["target_negative_ms"],
                    plant_p_min=stats["p_min"], plant_time_ms=1000*stats["p_min_time"])
-        row.update(aileron_metrics(run, trace, orig, event))
+        row.update(peaks)
         extra = {}
         for key, label in (("imup", "p"), ("roll", "roll")):
             t, v = np.asarray(data["X"][key]).T

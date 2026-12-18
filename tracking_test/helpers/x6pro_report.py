@@ -245,7 +245,8 @@ def main():
     if args.campaign:
         for path in (out/'runs.txt').read_text(encoding='utf-8-sig').splitlines():
             if not path.strip():continue
-            run=Path(path)
+            from x6pro_tau import run_path
+            run=run_path(out,path)
             cfg=read_json(run/'config.json')
             k={'x6pro_native':'X','x6pro_control50':'C'}[cfg['profile']]
             paths[cfg['replay']['output_label'],k]=run

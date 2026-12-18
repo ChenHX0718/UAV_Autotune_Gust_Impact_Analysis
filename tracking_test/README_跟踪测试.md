@@ -1,11 +1,19 @@
 # 姿态跟踪测试
 
+## 在另一台电脑复现副翼时间常数分析
+
+从仓库根目录执行以下命令。两种方式均不需要原始飞行日志或旧结果目录。详见 [基准包、依赖和运行说明](baselines/x6pro_turn/README.md)。
+
+- 用 Python 直接重算四组结果和网页，运行 `python -X utf8 tracking_test/helpers/x6pro_tau_replay.py`。
+- 用 MATLAB、Simulink 和 SITL 重新运行闭环，执行 `run('tracking_test/run_x6pro_tau_sweep.m')`。默认四组全跑，可选复用原 35 ms 基准。
+- 只想看已发布的结果，可打开 [副翼分析原始报告](reports/aileron_tau_20261218/README.md)。
+
 ## 零一 X6 Pro 实飞回放和 IMU 对照
 
-从 MATLAB 命令窗口运行以下脚本。开始前关闭同名 Simulink 模型。脚本只连接项目固定版本的本地 SITL，使用本地日志，不向实机写参数。
+从仓库根目录在 MATLAB 命令窗口运行以下脚本。开始前关闭同名 Simulink 模型。脚本只连接项目固定版本的本地 SITL，使用本地日志，不向实机写参数。
 
 ```matlab
-run('E:\模型搭建\稳定飞行控制\UAV_Autotune_v5_4_1_Validation_Fix\tracking_test\run_x6pro_validation.m')
+run('tracking_test/run_x6pro_validation.m')
 ```
 
 需要下文所列 MATLAB 和 WSL 环境，另需 Windows 的 Python 能导入 numpy、pandas、scipy 和 matplotlib。原始 `data/00000015.BIN`、解析导出、回放窗口及 2026-11-16 的 B 组回放均保存在本机。Git 忽略这些大型输入与结果。只有代码的全新检出还需补齐这些数据。
@@ -44,7 +52,7 @@ run('E:\模型搭建\稳定飞行控制\UAV_Autotune_v5_4_1_Validation_Fix\track
 在本机 MATLAB R2024b 的命令窗口运行：
 
 ```matlab
-run('E:\模型搭建\稳定飞行控制\UAV_Autotune_v5_4_1_Validation_Fix\tracking_test\run_tracking_test.m')
+run('tracking_test/run_tracking_test.m')
 ```
 
 使用副本。入口执行前请关闭同名 Simulink 模型，避免 MATLAB 复用已加载的其他版本。需要现有项目的 Simulink、Aerospace Blockset 和 Instrument Control Toolbox（`udpport`），以及 Ubuntu-24.04 WSL 中已固定到 Plane-4.7.0（1511f271）的 ArduPlane SITL 和项目已有的 `venv-ardupilot`。入口运行独立仿真。JSON 使用本机 Windows–WSL 私有虚拟网卡，飞控控制与遥测走 WSL 回环。

@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import matplotlib
@@ -171,7 +172,7 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     args.configs.mkdir(parents=True, exist_ok=True)
-    font_path = Path("C:/Windows/Fonts/msyh.ttc")
+    font_path = Path(os.environ.get("WINDIR", "")) / "Fonts" / "msyh.ttc"
     if font_path.is_file():
         fm.fontManager.addfont(str(font_path))
         plt.rcParams["font.family"] = fm.FontProperties(fname=str(font_path)).get_name()

@@ -22,7 +22,8 @@ try
     runs=strings(size(cases,1),1);
     for i=1:size(cases,1)
         res=tracking_execute_replay(root,cases(i,1),cases(i,2),false);
-        runs(i)=string(res.directory);
+        [~,runName]=fileparts(string(res.directory));
+        runs(i)="../"+runName;
         writelines(runs(1:i),fullfile(out,"runs.txt"),"Encoding","UTF-8");
         assert(string(res.status)=="complete","Run status %s. Check %s",res.status,res.directory);
     end

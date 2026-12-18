@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import os
 from pathlib import Path
 
 import numpy as np
@@ -578,7 +579,7 @@ def main():
     (output / "turn_factor_comparison.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
     )
-    font = Path("C:/Windows/Fonts/msyh.ttc")
+    font = Path(os.environ.get("WINDIR", "")) / "Fonts" / "msyh.ttc"
     if font.is_file():
         fm.fontManager.addfont(str(font))
         plt.rcParams["font.family"] = fm.FontProperties(fname=str(font)).get_name()

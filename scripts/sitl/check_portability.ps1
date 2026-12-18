@@ -5,6 +5,7 @@ param([string]$Distro = 'auto')
 $root = Get-ProjectRoot
 $Distro = Get-ProjectDistro -Requested $Distro
 $results = Join-Path $root 'results'
+[void][System.IO.Directory]::CreateDirectory($results)
 
 $sourceDirectories = @('config','matlab','model','scripts','tests') | ForEach-Object {
     Join-Path $root $_
@@ -36,7 +37,7 @@ foreach ($file in $sourceFiles) {
 
 $wslPath = ConvertTo-ProjectWslPath -WindowsPath $root -Distro $Distro
 $wslUser = Get-ProjectWslUser -Distro $Distro
-$pathConversionPass = $wslPath -match '^/mnt/[a-z]/' -and $wslPath -match 'UAV_Autotune_v5_4_1_Validation_Fix$'
+$pathConversionPass = $wslPath -match '^/mnt/[a-z]/' -and (($wslPath -split '/')[-1] -eq (Split-Path -Leaf $root))
 $userDiscoveryPass = $wslUser -and $wslUser -ne 'root'
 $sourceScanPass = $findings.Count -eq 0
 $overall = $sourceScanPass -and $pathConversionPass -and $userDiscoveryPass

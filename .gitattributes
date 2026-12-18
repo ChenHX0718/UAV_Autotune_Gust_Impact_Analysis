@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# WSL shell scripts and NumPy archives must survive a Windows checkout.
+*.sh text eol=lf
+*.npz binary

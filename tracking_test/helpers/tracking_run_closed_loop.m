@@ -122,7 +122,7 @@ runtime = struct("MAV_SYSID",1,"RC1_REVERSED",0,"RC2_REVERSED",0, ...
     "PTCH_TRIM_DEG",0,"KFF_THR2PTCH",0,"SIM_WIND_SPD",0,"SIM_WIND_TURB",0);
 profile = table;
 if x6
-    profile = uav.readParamFile(cfg.profile_override_file);
+    profile = uav.readParamFile(fullfile(projectRoot,"tracking_test",cfg.profile_override_file));
     assert(parameterValue(profile,"INS_GYRO_FILTER")==20 && ...
         parameterValue(profile,"SCHED_LOOP_RATE")==50 && ~any(startsWith(profile.Name,"SIM_")), ...
         "X6Pro:Profile","Expected unmodified 20 Hz gyro filter and 50 Hz control loop.");
@@ -137,7 +137,7 @@ if x6
         end
     end
 elseif cfg.profile == "flightlog_matched"
-    profile = uav.readParamFile(cfg.profile_override_file);
+    profile = uav.readParamFile(fullfile(projectRoot,"tracking_test",cfg.profile_override_file));
     approved = ["SCALING_SPEED","RLL2SRV_TCONST","RLL2SRV_RMAX", ...
         "PTCH2SRV_TCONST","PTCH2SRV_RMAX_UP","PTCH2SRV_RMAX_DN"];
     for axis = ["RLL","PTCH"]
