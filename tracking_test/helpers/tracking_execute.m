@@ -9,9 +9,16 @@ if ~isfile(fullfile(trackingRoot,"configs","工程_SHA256_测试前.csv")) || ..
         ~isfile(fullfile(projectRoot,"config","project.json"))
     error("Tracking:UnverifiedCopy", "请从已进行测试前校验的工程副本运行此脚本。");
 end
-cfg.profile = string(validatestring(cfg.profile,["project_original","flightlog_matched"]));
+cfg.profile = string(validatestring(cfg.profile,["project_original","flightlog_matched","x6pro_native","x6pro_control50"]));
 cfg.profile_override_file = "";
-if cfg.profile == "flightlog_matched"
+if startsWith(cfg.profile,"x6pro_")
+    savedPath = path;
+    restorePath = onCleanup(@()path(savedPath));
+    addpath(fullfile(projectRoot,"matlab"),"-begin");
+    assert(~isfield(cfg,"turn_factor"),"X6Pro:Locked","Flight profile cannot use tuning overrides.");
+    cfg.profile_override_file = fullfile(trackingRoot,"configs","x6pro_controller.param");
+    flightParams = uav.readParamFile(cfg.profile_override_file);
+elseif cfg.profile == "flightlog_matched"
     cfg.profile_override_file = fullfile(trackingRoot,"configs","flightlog_matched.param");
     if ~isfile(cfg.profile_override_file)
         error("Tracking:NoFlightProfile","缺少核对后的 flightlog_matched.param，B 方案未启动。");
@@ -42,6 +49,11 @@ for k = 1:numel(cases)
     validateattributes(test.duration_s,{'numeric'},{'real','finite','positive','scalar'});
     test.command_limits_deg = [-aircraft.roll_limit_deg aircraft.roll_limit_deg; ...
         aircraft.pitch_limit_min_deg aircraft.pitch_limit_max_deg];
+    if startsWith(cfg.profile,"x6pro_")
+        bank = flightParams.Value(flightParams.Name=="ROLL_LIMIT_DEG");
+        test.command_limits_deg = [-bank bank;flightParams.Value(flightParams.Name=="PTCH_LIM_MIN_DEG") ...
+            flightParams.Value(flightParams.Name=="PTCH_LIM_MAX_DEG")];
+    end
     test.command_rate_warning_deg_s = [10 4];
     tracking_command(test,[],[]);
     if isempty(regexp(test.name,'^[\w-]+$','once'))

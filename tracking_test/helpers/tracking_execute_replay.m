@@ -1,4 +1,4 @@
-function results = tracking_execute_replay(root,profile,segment,plotVisible,turnFactor)
+function results = tracking_execute_replay(root,profile,segment,plotVisible,turnFactor,aileronTauMs)
 % Use original DataFlash target timestamps on the existing 50 Hz FBWA bridge.
 if nargin < 5, turnFactor = struct; end
 segments = ["cruise","turn"];
@@ -35,6 +35,13 @@ for name = segments
     cfg.replay.simulation_end_hold_s = 0.16;
     cfg.replay.command_source = "00000015.BIN DataFlash ATT.DesRoll/DesPitch, original TimeUS";
     cfg.replay.scheduling = "Causal zero-order hold onto 50 Hz native command grid.";
+    if nargin >= 6
+        assert(profile=="x6pro_native" && name=="turn" && isempty(fieldnames(turnFactor)), ...
+            "X6Pro:TauCase","Only the native turn replay supports this sweep.");
+        validateattributes(aileronTauMs,{'numeric'},{'real','scalar','finite'});
+        assert(ismember(aileronTauMs,[35 50 70 100]),"X6Pro:TauValue","Unexpected time constant.");
+        cfg.aileron_tau_ms = aileronTauMs;
+    end
     if ~isempty(fieldnames(turnFactor))
         assert(name=="turn","TrackingReplay:TurnFactor","The turn diagnostic uses the turning window.");
         cfg.name = "Turn_"+turnFactor.label;

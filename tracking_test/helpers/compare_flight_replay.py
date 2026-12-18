@@ -162,7 +162,7 @@ def communication_evidence(run, grid, json_grid, step):
     }
 
 
-def pair_signals(run, flight, start, origin, model_start, model_warmup):
+def pair_signals(run, flight, start, origin, model_start, model_warmup, clock_mapper=None):
     cmd = read_csv(run / "tracking_command_trace.csv")
     grid = clock(cmd, "model_time_s")
     json_grid = clock(cmd, "json_time_s")
@@ -173,6 +173,8 @@ def pair_signals(run, flight, start, origin, model_start, model_warmup):
     valid_packet, grid_frame, packet_info = communication_evidence(run, grid, json_grid, step)
     sim_att = read_csv(run / "internal_ATT.csv", ATT_COLUMNS)
     sim_att_time = clock(sim_att, "TimeUS") / 1e6
+    if clock_mapper is not None:
+        sim_att_time = clock_mapper(sim_att_time)
     sim_att_dt = nominal_interval(sim_att_time)
     model_trace = read_csv(run / "trace.csv", [
         "model_time_s", "true_roll_deg", "true_pitch_deg", "airspeed_mps", "altitude_m",
@@ -212,6 +214,7 @@ def pair_signals(run, flight, start, origin, model_start, model_warmup):
         "cmd_json_time_s": selected(json_grid, cmd_idx, request_valid),
         "cmd_age_s": masked(request_model_time-grid[cmd_idx], request_valid),
         "sim_ATT_TimeUS": selected(sim_att["TimeUS"], att_idx, target_valid),
+        "sim_ATT_json_time_s": selected(sim_att_time, att_idx, target_valid),
         "sim_ATT_age_s": masked(request_model_time + step - sim_att_time[att_idx], target_valid),
         "plant_model_time_s": selected(native_trace_time, plant_idx, truth_valid),
         "sim_ekf": selected(sim_att["AEKF"], att_idx, target_valid),
@@ -234,6 +237,7 @@ def pair_signals(run, flight, start, origin, model_start, model_warmup):
     mapped = {
         "grid": grid, "json_grid": json_grid, "cmd": cmd, "step_s": step,
         "sim_att": sim_att, "sim_att_time": sim_att_time, "att_interval_s": sim_att_dt,
+        "clock_mapper": clock_mapper,
         "valid_packet": valid_packet, "mode_valid": mode_valid, "packet_info": packet_info,
     }
     return pairs, mapped
@@ -285,6 +289,8 @@ def native_rc_evidence(run, mapped, model_start, model_finish):
         return pd.DataFrame(), {"available": False}
     rcin = read_csv(path, ["TimeUS", "C1", "C2"])
     native_all = clock(rcin, "TimeUS") / 1e6
+    if mapped.get("clock_mapper") is not None:
+        native_all = mapped["clock_mapper"](native_all)
     command_start = model_start + mapped["step_s"]
     command_end = model_finish + mapped["step_s"]
     cut = (native_all >= command_start) & (native_all <= command_end)
@@ -497,7 +503,7 @@ def draw_window(results, window, output):
     plt.close(fig)
 
 
-def compare_one(run, root, output):
+def compare_one(run, root, output, clock_mapper=None):
     record, manifest, start, finish, origin, model_start, profile, window = replay_metadata(run)
     source = resolve_att(root, manifest["flight_att_csv"])
     flight = read_csv(source, ATT_COLUMNS)
@@ -509,7 +515,7 @@ def compare_one(run, root, output):
     if max(np.diff(flight_time)) > 2 * dt:
         raise ValueError(f"Reference window contains a native ATT gap larger than 2 periods in {source}")
     warmup = float(record["actual_warmup_s"])
-    pairs, mapped = pair_signals(run, flight, start, origin, model_start, warmup)
+    pairs, mapped = pair_signals(run, flight, start, origin, model_start, warmup, clock_mapper)
     if not record.get("critical_parameter_readback_pass", False):
         raise ValueError(f"Critical parameter readback unavailable or failed in {run}")
     flight_auxiliaries(root, manifest, pairs)

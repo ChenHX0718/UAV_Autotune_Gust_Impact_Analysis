@@ -25,6 +25,15 @@ config.scenario.rc_roll_normalized = 0;
 requestedSpeed = NaN;
 if ~isempty(cfg.initial.airspeed_mps), requestedSpeed = cfg.initial.airspeed_mps; end
 [P,~] = uav.configureRun(config,runDir,InitialAirspeed=requestedSpeed);
+if isfield(cfg,"aileron_tau_ms")
+    % Local simulation override only. Keep every other actuator at its nominal value.
+    assert(isequal(double(P.actuator.time_constant(:)),[0;.035;.035;.035;.035]), ...
+        "X6Pro:TauBaseline","The reference actuator time constants have changed.");
+    tau = double(cfg.aileron_tau_ms)/1000;
+    P.actuator.time_constant(2:3) = tau;
+    P.servo.aileron_left.time_constant_s = tau;
+    P.servo.aileron_right.time_constant_s = tau;
+end
 trimSolverAltitude = P.init.altitude;
 if isfield(cfg.initial,"altitude_m") && ~isempty(cfg.initial.altitude_m)
     validateattributes(cfg.initial.altitude_m,{'numeric'},{'real','finite','scalar'});
@@ -100,11 +109,34 @@ elseif isfinite(requestedSpeed)
 end
 selected = uav.writeDefaults(P,snapshot);
 writetable(selected,fullfile(runDir,"project_defaults.csv"));
-overrides = uav.sensorParameterOverrides(P);
+x6 = startsWith(cfg.profile,"x6pro_");
+if x6
+    % Truth passes through the sensor block unchanged. No MATLAB sensor defaults to SITL.
+    P.fidelity.sensor = "NATIVE_SITL";
+    P.interface.sensor_fidelity = "native_sitl";
+    overrides = table;
+else
+    overrides = uav.sensorParameterOverrides(P);
+end
 runtime = struct("MAV_SYSID",1,"RC1_REVERSED",0,"RC2_REVERSED",0, ...
     "PTCH_TRIM_DEG",0,"KFF_THR2PTCH",0,"SIM_WIND_SPD",0,"SIM_WIND_TURB",0);
 profile = table;
-if cfg.profile == "flightlog_matched"
+if x6
+    profile = uav.readParamFile(cfg.profile_override_file);
+    assert(parameterValue(profile,"INS_GYRO_FILTER")==20 && ...
+        parameterValue(profile,"SCHED_LOOP_RATE")==50 && ~any(startsWith(profile.Name,"SIM_")), ...
+        "X6Pro:Profile","Expected unmodified 20 Hz gyro filter and 50 Hz control loop.");
+    nativeHz = 1000;
+    if cfg.profile=="x6pro_control50", nativeHz=50; end
+    runtime.SIM_RATE_HZ = nativeHz;
+    plantMap = zeros(5,4);
+    for idx=1:5
+        names = "SERVO"+idx+"_"+["MIN","TRIM","MAX","REVERSED"];
+        for col=1:4
+            plantMap(idx,col) = parameterValue(selected,names(col));
+        end
+    end
+elseif cfg.profile == "flightlog_matched"
     profile = uav.readParamFile(cfg.profile_override_file);
     approved = ["SCALING_SPEED","RLL2SRV_TCONST","RLL2SRV_RMAX", ...
         "PTCH2SRV_TCONST","PTCH2SRV_RMAX_UP","PTCH2SRV_RMAX_DN"];
@@ -116,6 +148,10 @@ if cfg.profile == "flightlog_matched"
         "Tracking:UnapprovedOverride","The log profile contains an unapproved or ambiguous entry.");
 end
 final = uav.mergeParameters(selected,baseline,overrides,runtime,profile);
+if x6
+    assert(all(ismember(final.Name(startsWith(final.Name,"SIM_")), ...
+        ["SIM_RATE_HZ","SIM_WIND_SPD","SIM_WIND_TURB"])),"X6Pro:Overrides","Unexpected sensor override");
+end
 newReference = P.init.Va;
 if isfield(cfg,"turn_factor")
     factor = cfg.turn_factor;
@@ -145,6 +181,10 @@ link = struct("step_s",h,"trim_pitch_deg",trimPitch,"initial_airspeed_mps",P.ini
     "home",P.controller.sitl.home,"speedup",config.simulation.speedup, ...
     "commit",config.project.ardupilot.commit,"binary_relative_path", ...
     config.project.ardupilot.binary_relative_path);
+if x6
+    link.native_rate_hz = nativeHz;
+    link.plant_servo_map = plantMap;
+end
 if newReference ~= P.init.Va
     rcConfig = P.interface.command_mapping.rc;
     link.throttle_speed_probe = struct("reference_mps",newReference,...
@@ -171,12 +211,22 @@ record = struct("status","initializing","stop_reason","", ...
     "sitl_airspeed_cruise_requested_mps",parameterValue(final,"AIRSPEED_CRUISE"), ...
     "throttle_management","Original bridge P trim throttle + 0.12 times (Va_ref - Va); original limiting and FBWA throttle output.", ...
     "parameter_precedence","Clean SITL --wipe, built-in parameters, copied project defaults with baseline.param, project sensor overrides, isolation settings, approved log overrides.");
+if x6
+    record.native_rate_hz = nativeHz;
+    record.parameter_precedence = "Firmware defaults, isolated project transport, active X6 Pro flight controls. No Simulink sensor overrides.";
+    record.sensor_source = "SITL native sensor backend. The model receives remapped servo PWM.";
+    record.flight_parameter_count = height(profile);
+end
 if isfield(cfg,"turn_factor")
     record.turn_factor = factor;
     record.parameter_precedence = record.parameter_precedence+" A diagnostic yaw override, if selected, is applied last.";
     if newReference ~= P.init.Va
         record.throttle_management = "Original throttle formula evaluated in the replay proxy with only a different airspeed reference; RC3 replaced before native FBWA.";
     end
+end
+if isfield(cfg,"aileron_tau_ms")
+    record.aileron_tau_ms = cfg.aileron_tau_ms;
+    record.actuator_time_constant_s = P.actuator.time_constant(:);
 end
 writeJson(fullfile(runDir,"link_config.json"),link);
 writeJson(fullfile(runDir,"initial_conditions.json"),record);
@@ -216,7 +266,7 @@ in = in.setVariable("P",P);
 
 distro = string(config.project.wsl.preferred_distro);
 helper = fullfile(projectRoot,"tracking_test","helpers","tracking_sitl.ps1");
-sitlCleanup = onCleanup(@() stopSITL(helper,runDir,distro)); %#ok<NASGU>
+sitlCleanup = onCleanup(@() stopSITL(helper,runDir,distro));
 try
     uav.invokePowerShell(helper,["-Action","start","-RunDirectory",runDir,"-Distro",distro]);
     launch = jsondecode(fileread(fullfile(runDir,"tracking_link.json")));
@@ -273,6 +323,12 @@ critical = ["RC1_","RC2_","RC3_","SERVO","ARSPD_","AIRSPEED","PTCH_","PTCH2","RL
     "RLL2","KFF_","STAB_","MAV_SYSID","SIM_WIND","SCALING_SPEED","FLTMODE","TRIM_THROTTLE"];
 mismatch = readback.Name(~readback.Pass);
 parameterPass = ~any(startsWith(mismatch,critical));
+if x6
+    parameterPass = parameterPass && ~any(ismember(mismatch,[profile.Name;"SIM_RATE_HZ"]));
+    record.gyro_filter_hz = effectiveParameter(readback,"INS_GYRO_FILTER");
+    record.flight_parameters_verified = all(ismember(profile.Name,readback.Name(readback.Pass)));
+    record.native_rate_readback = effectiveParameter(readback,"SIM_RATE_HZ");
+end
 record.critical_parameter_readback_pass = parameterPass;
 if exist("truth","var") && isfile(fullfile(runDir,"tracking_command_trace.csv"))
     [trace,diagnostic] = tracking_build_trace(truth,runDir,record,link,P,parameterPass);

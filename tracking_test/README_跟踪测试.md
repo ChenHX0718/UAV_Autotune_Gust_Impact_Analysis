@@ -1,5 +1,46 @@
 # 姿态跟踪测试
 
+## 零一 X6 Pro 实飞回放和 IMU 对照
+
+从 MATLAB 命令窗口运行以下脚本。开始前关闭同名 Simulink 模型。脚本只连接项目固定版本的本地 SITL，使用本地日志，不向实机写参数。
+
+```matlab
+run('E:\模型搭建\稳定飞行控制\UAV_Autotune_v5_4_1_Validation_Fix\tracking_test\run_x6pro_validation.m')
+```
+
+需要下文所列 MATLAB 和 WSL 环境，另需 Windows 的 Python 能导入 numpy、pandas、scipy 和 matplotlib。原始 `data/00000015.BIN`、解析导出、回放窗口及 2026-11-16 的 B 组回放均保存在本机。Git 忽略这些大型输入与结果。只有代码的全新检出还需补齐这些数据。
+
+脚本在 `results/X6Pro_年月日_时分秒_毫秒` 下记录本次 `runs.txt`。每组的原始文件在列表指向的独立目录中。完成后自动打开 `x6pro_comparison.html`。直接双击也能离线查看，图例可切换曲线。页面内嵌绘图数据，另附 CSV 和源码摘录的相对路径。
+
+| 组别 | 飞控配置 | JSON 频率 | 片段 |
+|---|---|---|---|
+| 旧 B | 历史部分实飞参数，含当时的传感器覆盖项 | 50 Hz | 旧转弯、旧巡航 |
+| X6 对照 | 实飞有效配置，SITL 原生传感器 | 50 Hz | 转弯 |
+| X6 新接口 | 与对照相同 | 1000 Hz | 转弯、巡航 |
+
+先比较两组 X6 转弯以单独检查更新频率。脚本核对两组命令、通信配置和启动参数，只有内层更新频率允许不同。巡航的 B 与新接口同时存在控制配置和接口差异。目标取自实飞 AUTO 的 ATT.DesRoll 和 ATT.DesPitch，在 FBWA 中重放。每次仿真从配平状态独立预热至少 20 秒，通过后先跟踪 10 秒再统计。巡航为日志 1470 至 1510 秒，完整转弯为 1513 至 1530 秒，换向零点为 1517.770335 秒。未强制匹配全部初始状态，未重放实飞风场或航迹外环。
+
+### 如何看换向对照
+
+有 X6 新接口转弯数据时，网页默认显示「副翼 PWM」。按项目通道定义，C1 为左副翼，C5 为右副翼。实飞和仿真默认都取飞控 RCOU 原始脉宽。可将仿真来源切换到同一轮回放的 `native_link.csv` 中换算前的 C1、C5，不使用 `plant_C1`、`plant_C5`。转弯段按统一时间轴比较，每条记录保持到下一条，按各段持续时间计算差值，最大绝对差会受采样时刻影响。
+
+`turn_pwm_summary.csv` 包含完整转弯 17 秒、换向后 3 秒和换向后 0.4 秒三个窗口。 `turn_pwm_intervals.csv` 保存每个时间段的原值、差值、记录时刻及持续时间。source 为 rcou 或 native，时间和脉宽均使用微秒，差值为仿真减实飞。带载响应示意图仅演示一阶模型，调整滑块不影响回放。
+
+「闭环回放」用同一纵轴并排画出两组 X6 的模型滚转角速度和 IMU0 记录。空心点和实心点分别对应换向后 3 秒内的模型负峰和 IMU 负峰。先比较每组内部的峰值时差和幅值比，再向下查看与实飞的差异。完整转弯的角速度 RMSE 覆盖 17 秒。峰值间隔受记录节拍和波形影响，不能直接用作传感器的固定延迟。
+
+报告核对两组转弯的固件二进制摘要、指令表和配置。X6 的控制参数同时与飞控回读表和 DataFlash 的 PARM 记录比对。报告还逐帧比较模型与外层 JSON 的三轴角速度，并用两种滤波系数复算 50 Hz 接口的滚转角速度记录。输出表中 `request_negative_ms` 和 `target_negative_ms` 分别表示回放指令与飞控 ATT 目标首次转负的记录时间，相对实飞换向时刻计算。
+
+### 如何核对参数和时间
+
+- `helpers/x6pro_parameters.py` 按两个窗口的有效 PARM 生成 `configs/x6pro_controller.param`。回放保持 `INS_GYRO_FILTER=20`、`SCHED_LOOP_RATE=50` 及实飞姿态控制、混控、通道和相关配置。设备 ID、板卡安装方向、硬件零偏、端口及实机校准不移植。SITL 接收机体系数据。原有 MATLAB 传感器误差参数不注入这两种 X6 配置。各通道按实飞行程比例和方向转换至原模型标定，未重新辨识舵机。
+- `helpers/x6pro_link.py` 保留模型 50 Hz 的状态交换和控制节拍。新接口在已完成的相邻状态间插值，每个 20 ms 区间向 SITL 发送 20 帧，第一段保持首状态。RC 指令在区间末端才更新。插值不增加动力学带宽。子帧数不代表零一飞控硬件采样率。
+- 每组可查 `native_link.csv` 中的原生帧号及 PWM 映射、`sitl_sensor_clock.txt` 中的固件版本及源码、`parameter_validation.csv` 中的飞控回读。报告的 `controller_readback.csv` 汇总实飞与各组回读，`closed_loop.csv` 是闭环指标，`interface.csv` 只对应固定旧模型输入的独立滤波计算。
+- `helpers/x6pro_report.py` 复算固件逐帧累加的整数微秒时钟，按原始 TimeUS 精确查回 JSON 帧号，再扣除首帧的 20 ms 起点差。姿态比较按实飞 ATT 时间使用最近的有效历史样本，角速度比较插值到被比较的 IMU 时刻。峰值时间差取自各自的原生样本，不做互相关移相。页面中同输入计算的误差与闭环误差分开。
+
+在工程根目录的 PowerShell 中可执行 `python -m unittest discover -s tracking_test/helpers -p test_x6pro_link.py`。已完成的仿真仅需重建网页时，执行 `python -X utf8 tracking_test/helpers/x6pro_report.py --campaign "结果目录的绝对路径"`。没有 `--campaign` 时只生成旧 B 与独立接口测试。
+
+## 单独运行自定义跟踪
+
 在本机 MATLAB R2024b 的命令窗口运行：
 
 ```matlab
@@ -17,7 +58,7 @@ run('E:\模型搭建\稳定飞行控制\UAV_Autotune_v5_4_1_Validation_Fix\track
 - 正弦使用 `type = "sine"`，通过 `amplitude_deg`、`period_s` 和 `offset_deg` 分别指定两轴幅值、周期和偏置。
 - `pitch_mode = "offset_from_trim"` 时，俯仰 2° 表示比本次配平俯仰高 2°。`"absolute"` 直接输入绝对俯仰角。绘图统一使用绝对角度。
 - `cfg.warmup_s` 是最短预热时间，正式段以实际通过预热检查的时间为 0 s。预热和正式时长以 0.02 s 为单位。默认留空 `cfg.initial.airspeed_mps` 以采用工程默认配平，设指定空速时须通过配平及运行条件检查。油门沿用工程的配平油门加空速误差比例修正。FBWA 姿态指令旁路了高度和航迹外环，空速和高度由原动力学演化。
-- `"project_original"` 使用工程控制参数。`"flightlog_matched"` 只叠加 `configs/flightlog_matched.param` 里的已核对参数。两套方案的模型、舵机接口及同名工况的输入一致。B 方案是部分参数迁移。
+- 自定义跟踪和单独的日志回放默认使用 `"x6pro_native"`。保留 `"project_original"` 和 `"flightlog_matched"` 复现历史 A、B 组。旧 B 只叠加 `configs/flightlog_matched.param` 的部分参数。
 
 例如，用正弦同时测试滚转和俯仰，设 `cfg.suite = false`，再修改这些值：
 

@@ -1,5 +1,5 @@
 % Replay the cruise and turn targets extracted from the original BIN copy.
-replay_profile = "project_original";  % A or "flightlog_matched" (B)
+replay_profile = "x6pro_native";  % X6 Pro flight settings. x6pro_control50 is the clock-only control.
 replay_segment = "all";                % "all", "cruise" or "turn"
 replay_plot = true;                    % display per-run tracking plots at the end
 % Batch launch uses the same entry point as interactive MATLAB.

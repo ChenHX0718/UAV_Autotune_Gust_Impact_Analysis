@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X6 Pro · 副翼响应、PWM 与姿态回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#152e42;font:15px/1.7 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1210px;margin:auto;padding:21px 28px}header{background:#112f46;color:white}h1,h2,p{margin:0}h1{font-size:27px}h2{font-size:18px;margin-bottom:8px}small,.muted{font-size:13px;color:#586f7c}header small{font:bold 13px Consolas;color:#86dfd7;letter-spacing:1.2px}header p{color:#d1e4eb;font-size:14px}
+article,section,.metric{background:white;border:1px solid #d9e4e9;border-radius:10px;margin-bottom:14px;padding:16px 19px}
+nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}nav{margin-bottom:14px}
+button{border:1px solid #baced9;border-radius:6px;padding:7px 15px;background:white;color:#163d54;font:inherit;cursor:pointer}button.on{background:#08666a;color:white;border-color:#08666a}
+.note{background:#fff1de;color:#794115;border-left:4px solid #e99938;padding:10px 14px;margin-bottom:16px}
+.done{background:#dcf1ed;color:#145f59;border-color:#0a8a7f}
+.legend span{cursor:pointer;user-select:none}.legend .off{opacity:.48;text-decoration:line-through}.legend span:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{padding:11px 16px}.metric strong{font:600 24px/1.5 "Segoe UI";display:block}.legend{display:flex;gap:13px;flex-wrap:wrap;font-size:13px}.legend span{white-space:nowrap}.legend i{display:inline-block;width:21px;border-top:3px solid;vertical-align:middle;margin-right:5px}
+canvas{display:block;width:100%;height:226px;touch-action:pan-y}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;margin:10px 0}th,td{text-align:right;padding:7px 11px;border-bottom:1px solid #e0e7ed;font-size:14px}th{background:#eaf1f5;font-weight:500}td:first-child,th:first-child{text-align:left}
+p+p{margin-top:9px}a{color:#026b71;text-underline-offset:3px}code{font:14px Consolas;word-break:break-word;color:#174861}summary{cursor:pointer;font-weight:600;color:#135771}#tip{font-size:13px;color:#4a6576}
+.paired{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.paired article{min-width:0}.paired .row{align-items:flex-start;flex-direction:column}.legend strong{display:inline-block;min-width:3.8em;text-align:right}.metric strong{font-size:22px}.metric strong em{font-style:normal;color:#305bd0}.metric strong i{font:400 18px "Segoe UI";color:#718698;padding:0 8px}.paired p{color:#425f70;font-size:13px}.paired b{font-size:16px}.callout{padding:12px 17px;color:#294660;background:#e5eef9;border-left:4px solid #4973c7;margin-bottom:14px}.callout a{white-space:nowrap}
+@media(max-width:900px){.paired{grid-template-columns:1fr;gap:0}.metric strong{font-size:18px}}
+@media(max-width:710px){main{padding:14px 9px}.metrics{grid-template-columns:1fr;gap:0;margin-bottom:12px}.metric{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 9px;margin-bottom:4px}.metric strong{font-size:17px;white-space:nowrap}button{padding:6px 9px}h1{font-size:22px}article,section{padding:12px}canvas{height:192px}.legend{gap:5px 10px}.legend strong{min-width:3em}}
+#pwmTools{display:flex;gap:8px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 12px;color:#375465;font-size:14px}
+#pwmTools[hidden],button[hidden]{display:none}
+#pwmTools select{color:#153a52;border:1px solid #baced9;background:white;padding:5px 8px;border-radius:5px;font:inherit;max-width:100%}
+.pwmMode canvas{height:201px}.pwmMode .legend strong{min-width:2.8em}.pwmMode article{padding:12px 18px}
+.pwmMode .metric strong{color:#183e56}.pwmMode .metric em{font-size:16px}
+.pwmMode .activeRow{background:#e8f5f3}.pwmMode .guideNote{font-size:13px;color:#4e6877}
+.pwmMode .pwmNote{margin-bottom:14px;line-height:1.65}
+#tauDemo{display:flex;gap:10px 26px;flex-wrap:wrap;align-items:center;margin:12px 0}
+#tauDemo svg{width:min(100%,590px);font:14px "Microsoft YaHei UI",sans-serif;fill:#355065}
+#tauDemo input{width:100%;accent-color:#08666a}#tauDemo>div{flex:1;min-width:min(280px,100%)}
+@media(max-width:710px){.pwmMode article{padding:10px}.pwmMode canvas{height:182px}#which,#tabs{display:flex;gap:4px;flex-wrap:wrap}#which button,#tabs button{padding:6px 8px;font-size:14px}.pwmMode .metric em{font-size:14px}}
+.tauMode .legend strong{min-width:3.15em}
+.tauMode canvas{height:220px}.tauMode article{padding:12px 18px}
+.tauMode .metric strong{font-size:21px}.tauMode .metric em{color:#b44132}
+.tauMode .row{row-gap:3px}.tauMode th,.tauMode td{padding:7px 10px}
+.tauMode .closest{background:#e0f3ef;color:#055d59;font-weight:600}
+.tauMode .flight{background:#f1f8f7}.tauMode .secondary{font-size:14px;color:#516777}
+.tauMode #graphs h2 small{display:inline-block;margin-left:12px;font-weight:400}
+.tauMode #graphs section p{margin-top:6px}.tauMode .deltaPlot canvas{height:180px}
+.tauMode .tauName{font-weight:600}
+@media(max-width:710px){
+ .tauMode article,.tauMode section{padding:10px}.tauMode .legend{gap:4px 10px}.tauMode canvas{height:190px}
+ .tauMode .metric{display:grid;grid-template-columns:1fr auto;row-gap:0}
+ .tauMode .metric strong{font-size:18px;grid-area:1/2/3/3}.tauMode .metric small{font-size:12px}
+ .tauMode #graphs h2 small{display:block;margin-left:0}
+}
+</style>
+<header><main><small>UAV_A　 /　 X6 PRO　 /　 00000015.BIN</small><h1>副翼指令、陀螺反馈与飞行姿态</h1><p>锁定实飞控制参数　·　控制循环 50 Hz　·　陀螺低通 20 Hz　·　ArduPlane 4.7.0</p></main></header>
+<main>
+<div class="note" id="status"></div>
+<nav><div id="which"><button id="tauBtn" data-kind="tau" hidden>副翼时间常数</button> <button id="pwmBtn" data-kind="pwm" hidden>副翼 PWM</button> <button data-kind="loop">闭环回放</button> <button data-kind="test">同输入接口测试</button></div>
+<div id="tabs"><button id="zoomBtn" data-window="detail" hidden>换向放大</button> <button data-window="focus">换向局部</button> <button data-window="turn">完整转弯</button> <button id="cruiseBtn" data-window="cruise">巡航</button></div></nav>
+<div id="pwmTools" hidden><label>仿真 PWM 来源　<select id="pwmSource"><option value="rcou">飞控 RCOU 日志 · 约 25 Hz</option><option value="native">换算前接口原值 · 50 Hz</option></select></label>
+<span>实飞固定使用 RCOU　·　<a href="#pwmStats">误差表</a>　<a href="#pwmMethod">核对方法</a>　<a href="#servoInfo">带载响应</a></span></div>
+<div class="metrics" id="cards"></div>
+<div class="row" style="margin:0 0 9px"><div id="guide" class="muted"></div><div id="tip"></div></div>
+<div id="graphs"></div>
+<div id="baselineReview">
+<section><h2>闭环数据与实飞的差距</h2><div class="scroll"><table><thead><tr><th>工况</th><th>滚转 RMSE</th><th>俯仰 RMSE</th><th>换向 3 s 滚转 RMSE</th><th>模型 p 负峰</th><th>IMU p 负峰</th><th>峰值间隔</th></tr></thead><tbody id="result"></tbody></table></div>
+<p>姿态误差按实飞 ATT 时间取双方估计值，单位 °。p 为机体滚转角速度，单位 °/s。负峰取换向后 3 s 的原生样本，间隔为仿真 IMU 峰值时刻减去对应模型峰值时刻，不能直接当作固定延迟。</p>
+<p class="muted">B 是 11 月的部分实飞参数回放。X6 对照和 X6 新接口均使用同一组飞行参数，只有内层 JSON 时钟不同。巡航只安排旧 B 与新接口。正式复跑中，飞控使用 FBWA 跟踪真实 AUTO 的角度目标，未复现外环和风场。各次回放独立预热，状态可能有差异。图中 PIDR.Act 是滚转角速度控制器记录的反馈值，IMU 是第 0 号陀螺记录的机体角速度，两者记录频率和时刻可能不同。</p></section>
+<section id="timing"><h2>换向指令与响应分别在何时出现</h2>
+<p>以实飞 ATT.DesRoll 首次由正转负的记录为 0 ms。表中各列均相对这一时刻，单位 ms。两组 X6 使用相同指令表。回放指令先按 20 ms 的模型交换节拍取值，随后飞控才会记录对应目标。</p>
+<div class="scroll"><table><thead><tr><th>转弯工况</th><th>回放指令转负</th><th>ATT 目标转负</th><th>模型 p 负峰</th><th>IMU p 负峰</th><th>模型到 IMU 峰值间隔</th></tr></thead><tbody id="timingTable"></tbody></table></div>
+<p class="muted">ATT 约每 40 ms 记录一次，IMU 约每 20 ms 一次。记录时刻不能精确代表控制器内部的切换时刻。比较仿真和实飞时保留了目标切换的时间差。判断 IMU 滞后只用同一轮仿真的最后两处负峰，不把指令或实飞 IMU 当作起点。</p></section>
+<section><h2>滚转角速度误差来自哪里</h2>
+<p>先看仿真 IMU 能否跟上模型输出，再看它能否跟上实飞 IMU。所有角速度误差均为 RMSE，单位 °/s。峰值比为换向后 3 s 内仿真 IMU 与模型负峰的绝对值之比。各自取峰，结果会受记录时间间隔影响。</p>
+<div class="scroll"><table><thead><tr><th>工况</th><th>IMU 对模型</th><th>IMU 对实飞</th><th>换向 3 s 对实飞</th><th>实飞负峰</th><th>峰值比</th><th>滚转目标误差 °</th></tr></thead><tbody id="imuTable"></tbody></table></div>
+<p class="muted">仿真时间映射以该次预热结束为原点，按 JSON 时间戳比模型时间多 20 ms 的约定换算。IMU 对模型在仿真 IMU 时间戳上插值模型输入，IMU 对实飞在实飞 IMU 时间戳上插值仿真 IMU。滚转目标列为双方 ATT.DesRoll 的 RMSE，包括阶跃换向时命令保持和记录时序造成的差异。</p>
+<p id="rates" class="muted"></p>
+<details><summary>核查 20 Hz 低通、实际帧数和时间对齐</summary>
+<p>该版本 SITL 的第一套模拟 IMU 按 1000 Hz 注册。陀螺回调每次到期只产生一次采样，随后循环推进下次采样时刻。下表按各组自己的模型角速度输入，以 1000 Hz 计算同一组 20 Hz 二阶低通系数，按实际 JSON 帧逐次滤波，再与飞控记录比较。只有复现残差扣除了固定均值，其他幅值及误差均保留原始偏差。</p>
+<div class="scroll"><table><thead><tr><th>工况</th><th>模型交换帧</th><th>JSON 更新数</th><th>丢包 / 无效 / 重复</th><th>复现残差 °/s</th><th>累计取整差 ms</th></tr></thead><tbody id="clockTable"></tbody></table></div>
+<p id="frameCheck" class="muted"></p>
+<p class="muted">帧数含预热。固件 SIM_JSON 逐帧把时间增量累加到整数微秒，长时间会产生取整差。按实际发送的时间戳重复该计算，用原始 TimeUS 找回每条记录对应的 JSON 帧，再减去首帧 20 ms 的起始量。未根据曲线形状或峰值平移。表中峰值间隔受模型与 IMU 约 20 ms 的记录间隔限制。</p>
+</details>
+</section>
+<section id="cause"><h2>为什么设置了 20 Hz，旧接口却表现得像 1 Hz 低通</h2>
+<p>当前版本的 SITL 将 IMU0 陀螺注册为 1000 Hz。旧接口一次推进 20 ms，陀螺回调到期后只生成一次采样，随后把下一次采样时刻推进到未来，跳过了中间的更新。按 1000 Hz 设计的 20 Hz 滤波器每秒只更新 50 次时，等效截止频率约为 20 × 50 / 1000 = 1 Hz。新接口在已完成的两个模型状态间插值，分 20 个 1 ms 子步发送。控制循环仍是 50 Hz。</p>
+<p id="filterCheck"></p>
+<p><b>固定同一段旧 B 模型输入</b>　下表只改变每秒的滤波更新次数，使用同一组二阶低通系数。p、q、r 分别代表滚转、俯仰、偏航角速度。</p>
+<div class="scroll"><table><thead><tr><th>片段 / 角速度</th><th>旧滤波复现误差¹</th><th>50 次/s 与输入差</th><th>1000 次/s 与输入差</th><th>新接口子帧数</th></tr></thead><tbody id="testTable"></tbody></table></div>
+<p class="muted">¹ 与旧 SITL 的 IMU0 记录对比，扣除残差均值。各差值为 RMSE，单位 °/s。新接口测试只用旧 B 的机体运动，按模型 50 Hz 时刻取值，不能分辨小于一个采样周期的峰值时差。它没有将结果反馈给飞机，也无法验证新姿态。1000 Hz 表示插值后的接口时间步，不增加模型原始测量带宽。</p>
+</section>
+<section><h2>数据与配置</h2>
+<p id="params"></p><p>控制器给出的原始通道 PWM 先按实飞中位、端点和反向换算为行程比例，再映射到原模型舵机标定。此步骤保留旧模型物理行程，尚缺各舵面独立实测标定。机体坐标系信号直接进入 SITL，不复制真机安装方向、器件序列号和零偏。未修改真实飞控。</p>
+<p id="cleanup" class="muted"></p>
+<details><summary id="auditTitle">逐项核对实飞参数与 SITL 回读值</summary>
+<p><input id="search" type="search" placeholder="搜索参数，如 INS_GYRO_FILTER" style="width:265px;padding:8px;margin:9px 4px;border:1px solid #baced9;border-radius:5px">　<label><input type="checkbox" id="diff"> 只看旧 B 与实飞的差异</label></p>
+<div class="scroll" style="max-height:380px"><table><thead style="position:sticky;top:0"><tr><th>参数名</th><th>实飞</th><th>转弯 · 旧 B</th><th>转弯 · X6 对照</th><th>转弯 · 新接口</th><th>巡航 · 新接口</th></tr></thead><tbody id="auditTable"></tbody></table></div></details>
+<p><a href="closed_loop.csv">闭环误差表</a>　<a href="interface.csv">同输入接口测试</a>　<a href="controller_readback.csv">参数核对表</a>　<a href="../../configs/x6pro_controller.param">实飞控制参数</a>　<a href="../validation_review_20261218/flight_review.html">旧版回放页面</a></p>
+<details><summary>复跑入口和数据目录</summary><p>在项目根目录的 MATLAB 中运行 <code>run('tracking_test/run_x6pro_validation.m')</code>。需本机可用的 WSL、项目固定版本 SITL 和 Python 依赖。每次生成独立的结果目录，页面只展示本次已验证的数据。</p><div id="files"></div></details></section>
+</div></main>
+<script>
+const D=@@DATA@@;
+const $=id=>document.getElementById(id), ev=1517.770335;
+const names={F:'实飞',B:'旧 B',C:'X6 对照 · 50 Hz',X:'X6 新接口 · 1000 Hz'},colors={F:'#0a726e',B:'#bf551f',C:'#93600b',X:'#305bd0',T:'#7054aa'};
+const fix=(v,n=2)=>v==null?'—':v.toFixed(n), tab=arr=>'<tr>'+arr.map(u=>'<td>'+u+'</td>').join('')+'</tr>';
+const turnCase=k=>D.metrics.find(x=>x.case===k&&x.window==='turn'), cx=turnCase('C'), xx=turnCase('X'), complete=!!xx;
+$('status').textContent=complete?(cx?'相同实飞参数下，换向时模型与 IMU 的滚转负峰间隔由 '+fix(cx.peak_dt_ms,0)+' ms 变为 '+fix(xx.peak_dt_ms,0)+' ms。新接口 IMU 负峰 '+fix(xx.imup_min)+' °/s，实飞 '+fix(xx.flight_imup_min)+' °/s。':'已完成新接口转弯回放，50 Hz 对照待核验。'):'已完成同输入接口测试。当前只有旧 B 的闭环日志，尚无新版 MATLAB + SITL 闭环结果。蓝线是独立滤波计算，不能用作新飞机响应。';
+if(complete)$('status').classList.add('done');
+const timeRow=m=>tab([names[m.case],fix(m.request_negative_ms,1),fix(m.target_negative_ms,1),fix(m.p_min_time*1000,1),fix(m.imup_min_time*1000,1),fix(m.peak_dt_ms,0)]);
+$('timingTable').innerHTML=tab(['实飞','—','0','—',fix(turnCase('B').flight_imup_min_time*1000,1),'—'])+D.metrics.filter(m=>m.window==='turn').map(timeRow).join('');
+const evidence=cx||turnCase('B');
+$('filterCheck').textContent='用「'+names[evidence.case]+'」的转弯数据检验两种解释。固定每秒更新 50 次，用 50 Hz 计算滤波系数时，预测与 IMU 记录的去均值误差为 '+fix(evidence.filter_residual_std_fs50,4)+' °/s。改用 1000 Hz 计算系数后仅为 '+fix(evidence.filter_residual_std,4)+' °/s。两次均未移动时间轴或缩放信号。';
+$('frameCheck').textContent='逐帧核对模型输出与外层 JSON，三轴角速度最大绝对差为 '+Math.max(...D.metrics.map(m=>m.max_plant_json_rate_error)).toExponential(2)+' °/s。收包统计来自外层通信记录，重复包不推进模型。X6 回放还检查了内层帧号连续性。';
+const forced=D.metrics.filter(m=>m.forced_cleanup).length;
+$('cleanup').textContent=forced?'有 '+forced+' 组在完成仿真后等待 SITL 退出超时，脚本随后结束了子进程。报告已核对末帧、日志导出及分析窗口覆盖。':'';
+$('params').textContent='从实飞 PARM 提取 '+D.parameter_count+' 项配置，包含滚转、俯仰、偏航、混控、空速、TECS、导航和通道设置。两段的有效数值一致。新回放不注入 MATLAB 设定的传感器误差，保留 SITL 自身传感器处理。';
+$('auditTitle').textContent='逐项核对 '+D.parameter_count+' 项实飞配置与 SITL 回读值 · 旧 B 有 '+D.audit.filter(v=>v.old_diff).length+' 项不同';
+function searchAudit(){
+ const term=$('search').value.trim().toUpperCase(),diff=$('diff').checked;
+ $('auditTable').innerHTML=D.audit.filter(v=>(!diff||v.old_diff)&&v.Name.includes(term)).map(v=>tab([v.Name,...['flight','turn_B','turn_C','turn_X','cruise_X'].map(k=>v[k]==null?'—':Number(v[k].toPrecision(7)))])).join('')||'<tr><td colspan="6">未找到匹配参数</td></tr>';
+}
+$('search').oninput=$('diff').onchange=searchAudit;searchAudit();
+$('files').innerHTML=D.metrics.map(m=>'<p><code>'+m.path+'</code>'+(m.case==='B'?'':'　<a href="../'+m.path+'/sitl_sensor_clock.txt">固定版本源码摘录</a>　<a href="../'+m.path+'/native_link.csv">原生帧记录</a>　<a href="../'+m.path+'/parameter_validation.csv">参数回读</a>')+'</p>').join('');
+const seg=w=>w==='turn'?'转弯':'巡航';
+$('result').innerHTML=D.metrics.map(m=>tab([seg(m.window)+' · '+names[m.case],fix(m.roll_rmse,3),fix(m.pitch_rmse,3),fix(m.roll_3s_rmse,3),fix(m.p_min),fix(m.imup_min),m.peak_dt_ms==null?'—':fix(m.peak_dt_ms,0)+' ms'])).join('');
+$('imuTable').innerHTML=D.metrics.map(m=>tab([seg(m.window)+' · '+names[m.case],fix(m.p_imu_vs_sent_rmse,3),fix(m.imup_vs_flight_rmse,3),fix(m.imup_vs_flight_3s_rmse,3),fix(m.flight_imup_min),m.p_peak_ratio==null?'—':fix(100*m.p_peak_ratio,1)+'%',fix(m.roll_cmd_rmse,3)])).join('');
+$('clockTable').innerHTML=D.metrics.map(m=>tab([seg(m.window)+' · '+names[m.case],m.model_frames,m.native_frames,[m.dropped,m.invalid,m.duplicates].join(' / '),fix(m.filter_residual_std,4),fix(m.firmware_clock_loss_us/1000,3)])).join('');
+$('rates').textContent='转弯时 IMU0 日志的 GHz 字段中位数，实飞 '+D.metrics[0].flight_imu0_GHz_median+' Hz，'+D.metrics.filter(m=>m.window==='turn').map(m=>names[m.case]+' 为 '+m.imu0_GHz_median+' Hz').join('，')+'。该字段是固件内部估计值，不能用来计数每秒实际传入的 JSON 帧或记录的 IMU 行数。';
+$('testTable').innerHTML=D.checks.map(m=>tab([seg(m.window)+' / '+m.axis,fix(m.centered_rmse_vs_old,4),fix(m.old_vs_truth,3),fix(m.new_vs_truth,3),m.subframes])).join('');
+$('pwmBtn').hidden=!D.pwm;
+$('tauBtn').hidden=!D.tau;
+let kind=D.tau?'tau':D.pwm?'pwm':complete?'loop':'test',view='focus',L,H,base,hover=null,plots=[];
+function drawAll(){for(let fn of plots)fn();$('tip').textContent=hover==null?'点击图例显隐曲线，移动鼠标同步读数':'横轴 '+fix(hover-base,3)+' s　日志 '+fix(hover,3)+' s'}
+function plot(label,sets,hold=false,paired=null,pulse=null){
+ const el=document.createElement('article');el.innerHTML='<div class="row"><b>'+label+'</b><div class="legend">'+sets.map(([name,col,arr,dash])=>'<span style="color:'+col+'"><i style="border-top-style:'+(dash?'dashed':'solid')+'"></i>'+name+' <strong></strong></span>').join('')+'</div></div><canvas></canvas>';
+ (paired?paired.container:$('graphs')).append(el);const cv=el.querySelector('canvas'),legend=el.querySelectorAll('strong');
+ if(paired){
+  const q=paired.metric,cap=document.createElement('p');
+  cap.textContent='模型 '+fix(q.p_min)+' °/s　·　IMU '+fix(q.imup_min)+' °/s　·　负峰间隔 '+fix(q.peak_dt_ms,0)+' ms';
+  el.append(cap)
+ }
+ const hide=new Set();
+ el.querySelectorAll('.legend span').forEach((s,i)=>{
+  s.tabIndex=0;s.setAttribute('role','button');s.setAttribute('aria-pressed','true');
+  s.onclick=()=>{if(hide.has(i))hide.delete(i);else hide.add(i);s.classList.toggle('off',hide.has(i));s.setAttribute('aria-pressed',String(!hide.has(i)));draw()};
+  s.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();s.click()}};
+ });
+ const vals=(paired?paired.common:sets).flatMap(s=>s[2].filter(p=>p[0]>=L&&p[0]<=H).map(p=>p[1]));
+ if(pulse?.limits)vals.push(...pulse.limits);
+ const mn=Math.min(...vals),mx=Math.max(...vals),unit=(mx-mn||1)/5,pow=10**Math.floor(Math.log10(unit)),step=pow*([1,2,2.5,5,10].find(x=>x*pow>=unit)||10),bottom=Math.floor((mn-.1*unit)/step)*step,top=Math.ceil((mx+.1*unit)/step)*step;
+ function draw(){
+  const w=cv.clientWidth,h=cv.clientHeight,scale=devicePixelRatio||1;
+  if(cv.width!==Math.round(w*scale)||cv.height!==Math.round(h*scale)){cv.width=Math.round(w*scale);cv.height=Math.round(h*scale)}
+  const ctx=cv.getContext('2d'),X=t=>52+(w-76)*(t-L)/(H-L),Y=y=>12+(h-39)*(top-y)/(top-bottom);
+  ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,w,h);ctx.font='12px Segoe UI';ctx.fillStyle='#4d6577';
+  function grid(x1,y1,x2,y2,c='#e1e8ed'){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=1;ctx.strokeStyle=c;ctx.stroke()}
+  ctx.textAlign='right'; for(let y=bottom;y<=top+step*.01;y+=step){grid(52,Y(y),w-24,Y(y),Math.abs(y)<1e-6?'#b4c7d4':'#e1e8ed');ctx.fillText(+y.toFixed(3),45,Y(y)+4)}
+  const dx=(view==='detail'?.1:view==='focus'?.5:view==='turn'?2:5)*(w<385?2:1);
+  ctx.textAlign='center';for(let t=Math.ceil((L-base)/dx-1e-7)*dx;t<=H-base+.0001;t+=dx){grid(X(base+t),12,X(base+t),h-27);ctx.fillText(+t.toFixed(2),X(base+t),h-8)}
+  ctx.save();ctx.beginPath();ctx.rect(52,12,w-76,h-39);ctx.clip();
+  if(view!=='cruise'){ctx.setLineDash([4,4]);grid(X(ev),12,X(ev),h-27,'#7e8d97');ctx.setLineDash([])}
+  if(pulse?.trim){ctx.setLineDash([5,4]);grid(52,Y(pulse.trim),w-24,Y(pulse.trim),'#8595a1');ctx.setLineDash([])}
+  if(hover!=null)grid(X(hover),12,X(hover),h-27,'#538197');
+  sets.forEach(([name,col,points,dash],i)=>{
+   if(hide.has(i)){legend[i].textContent='';return}
+   const stepped=hold||name==='实飞目标';
+   ctx.lineWidth=kind==='tau'&&name==='实飞'?3.2:dash?1.8:2.2;ctx.strokeStyle=col;ctx.setLineDash(dash?[6,4]:[]);ctx.beginPath();let last=null,lastY,near;
+   for(let [t,y] of points){
+    if(t<L-.1||t>H+.1)continue;
+    if(last==null||t-last>.09)ctx.moveTo(X(t),Y(y));else{if(stepped)ctx.lineTo(X(t),Y(lastY));ctx.lineTo(X(t),Y(y))}
+    last=t;lastY=y;if(hover!=null&&(stepped?t<=hover:(!near||Math.abs(hover-t)<Math.abs(hover-near[0]))))near=[t,y]
+   }
+   ctx.stroke();ctx.setLineDash([]);legend[i].textContent=near?fix(near[1],pulse?0:2):'';
+   if(pulse?.trim&&view!=='turn'){
+    for(const [t,y] of points){
+     if(t<L||t>H)continue;
+     ctx.beginPath();ctx.arc(X(t),Y(y),view==='detail'?3.1:1.8,0,2*Math.PI);
+     ctx.fillStyle=col;ctx.fill();
+    }
+   }
+   if(paired){
+    const m=paired.metric,key=i===0?'p':'imup';
+    ctx.beginPath();ctx.arc(X(ev+m[key+'_min_time']),Y(m[key+'_min']),i===0?6:3.4,0,Math.PI*2);
+    ctx.fillStyle=i===0?'white':col;ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=1.7;ctx.stroke()
+   }
+   if(near){ctx.fillStyle=col;ctx.beginPath();ctx.arc(X(near[0]),Y(near[1]),3.7,0,Math.PI*2);ctx.fill()}
+  });ctx.restore()
+ }
+ cv.onpointermove=e=>{hover=L+(H-L)*Math.min(1,Math.max(0,(e.clientX-cv.getBoundingClientRect().left-52)/(cv.clientWidth-76)));drawAll()};
+ cv.onpointerleave=()=>{hover=null;drawAll()};plots.push(draw)
+}
+function servoExample(){
+ const pane=$('tauDemo'),range=$('tauRange');
+ function draw(){
+  const tau=+range.value, x=t=>54+t*2,y=a=>187-15*a;
+  $('tauRead').textContent=tau+' ms';
+  $('tauTimes').textContent='从发出指令算，约 '+(4+tau)+' ms 到 6.32°，约 '+(4+3*tau)+' ms 到 9.50°。';
+  const path=Array.from({length:241},(_,t)=>x(t)+','+y(10*(1-Math.exp(-Math.max(0,t-4)/tau)))).join(' ');
+  const h=[0,5,10].map(a=>'<path stroke="#d3e0e6" d="M54 '+y(a)+'h480"/><text text-anchor="end" x="45" y="'+(y(a)+5)+'">'+a+'°</text>').join('');
+  const marks=[1,3].map(k=>{
+   const px=x(4+k*tau),py=y(10*(1-Math.exp(-k)));
+   return '<path d="M'+px+' '+py+'V187" stroke="#7d90a3" stroke-dasharray="4 4"/><circle cx="'+px+'" cy="'+py+'" r="5" fill="#08666a"/><text x="'+px+'" y="'+(py-12)+'" text-anchor="middle">'+(k===1?'63%':'95%')+'</text>';
+  }).join('');
+  pane.querySelector('svg').innerHTML=h+'<path stroke="#9e6b29" stroke-dasharray="5 4" d="M54 37h480"/><polyline fill="none" stroke="#305bd0" stroke-width="3" points="'+path+'"/>'+marks+
+   [0,40,80,120,160,200,240].map(t=>'<text x="'+x(t)+'" y="208" text-anchor="middle">'+t+'</text>').join('')+'<text x="294" y="231" text-anchor="middle">发出指令后的时间 / ms</text>';
+ }
+ range.oninput=draw;draw()
+}
+function renderPwm(d){
+ const source=$('pwmSource').value, raw=source==='native', data=D.pwm.sources[source];
+ const labels={turn:'完整转弯 17 s',focus:'换向后 3 s',detail:'换向后 0.4 s'};
+ const rows=data[view],side=m=>m.channel==='C1'?'左副翼':'右副翼',signed=(v,n=0)=>(v>0?'+':'')+fix(v,n);
+ const sim=raw?'仿真 · 接口原值':'仿真 · RCOU';
+ const nt=D.pwm.checked,ok=D.pwm.matched;
+ const peak=rows.map(m=>signed(m.s_max-m.f_max)+' μs');
+ $('status').textContent=labels[view]+'内，仿真与实飞的 PWM 峰值之差为左侧 '+peak[0]+'、右侧 '+peak[1]+'。仿真取 X6 新接口行程换算前的飞控输出。';
+ $('cards').innerHTML=rows.map(m=>'<div class="metric"><small>'+side(m)+' '+m.channel+' · 平均绝对差</small><strong>'+fix(m.mae,1)+' μs</strong></div>').join('')+
+   '<div class="metric"><small>记录保持后的最大绝对差 · 左 / 右</small><strong>'+rows[0].max_abs+' / '+rows[1].max_abs+' μs</strong></div>';
+ $('guide').textContent=(view==='turn'?'横轴从实飞 1513 s 起算，竖虚线标出换向。':'横轴为距实飞换向的秒数。0 s 对应 1517.770335 s，统计从 0 s 开始。')+'横虚线为各通道中立值。';
+ const block=html=>$('graphs').insertAdjacentHTML('beforeend',html);
+ const limits=[Math.min(...rows.flatMap(m=>[m.f_min,m.s_min])),Math.max(...rows.flatMap(m=>[m.f_max,m.s_max]))];
+ for(const m of rows){
+  const c=data.curves[m.channel];
+  plot(side(m)+' '+m.channel+'　/ μs　<small>中立 '+m.trim+' μs</small>',
+    [['实飞 · RCOU',colors.F,c.f,false],[sim,colors.X,c.s,false]],true,null,{trim:m.trim,limits});
+ }
+ const parts=rows.map(m=>side(m)+' '+m.max_s+' − '+m.max_f+' = '+signed(m.max_diff)+' μs');
+ const when=rows[0].max_at_ms===rows[1].max_at_ms?'换向后约 '+fix(rows[0].max_at_ms,1)+' ms，':'';
+ block('<div class="callout pwmNote"><b>为什么瞬时差值更大？</b>　'+when+parts.join('，')+'。这是按上一条记录保持时的最大差值。两边的采样时刻错开，快速换向时可能一边已经更新，另一边仍保留上个值。比较动作幅度请看下表的峰峰值。</div>');
+ plot('PWM 差值 · 仿真减实飞 / μs',rows.map((m,i)=>[side(m)+' '+m.channel,i?'#b9581d':'#7054aa',data.curves[m.channel].err,!!i]),true,null,{});
+ const amp=rows.map(m=>tab([side(m)+' '+m.channel,m.f_min+' ～ '+m.f_max,m.s_min+' ～ '+m.s_max,
+    signed(m.s_max-m.f_max),m.f_span,m.s_span,signed(m.s_span-m.f_span)])).join('');
+ const stats=Object.entries(labels).map(([k,label])=>data[k].map(m=>tab([label+' · '+m.channel,
+    m.f_n+' / '+m.s_n,signed(m.bias,1),fix(m.mae,1),fix(m.rmse,1),m.max_abs,fix(m.max_at_ms,1)+' ms']).replace('<tr>',k===view?'<tr class="activeRow">':'<tr>')).join('')).join('');
+ block('<section id="pwmStats"><h2>'+labels[view]+' · 原始 PWM 幅度（μs）</h2>'+
+  '<div class="scroll"><table><thead><tr><th>通道</th><th>实飞范围</th><th>仿真范围</th><th>最大值之差</th><th>实飞峰峰值</th><th>仿真峰峰值</th><th>峰峰值之差</th></tr></thead><tbody>'+amp+'</tbody></table></div>'+
+  '<p class="guideNote">最大值之差取两边各自的最高记录相减。峰峰值等于窗口内最大值减最小值。同一架飞机左右通道中立不同，请按同一通道比较。两侧 PWM 同向增减也可能对应舵面反向运动。</p></section>'+
+  '<section><h2>按时间统计的指令差异（μs）</h2><div class="scroll"><table><thead><tr><th>窗口与通道</th><th>实飞 / 仿真条数</th><th>平均差</th><th>平均绝对差</th><th>RMSE</th><th>最大绝对差</th><th>距换向时刻</th></tr></thead><tbody>'+stats+'</tbody></table></div>'+
+  '<p class="guideNote">差值统一为仿真减实飞，正值表示仿真脉宽较长。切换仿真数据来源后，曲线与统计同步更新。两种来源取自同一次仿真。</p>'+
+  '<p><a href="turn_pwm_summary.csv">各窗口统计 CSV</a>　<a href="turn_pwm_intervals.csv">逐时间段原始值与差值 CSV</a></p></section>');
+ block('<section id="pwmMethod"><h2>如何核对换算前的输出</h2>'+
+  '<p>按项目接线定义，左侧为 C1，右侧为 C5。实飞取 00000015.BIN 的 RCOU，已按字节位置回查。仿真取 X6 新接口转弯回放的飞控 RCOU，或接口 native_link.csv 中直接保存的 C1、C5。两者均未经行程换算，未使用 plant_C1、plant_C5 或模型舵偏角。</p>'+
+  '<p><b>'+ok+' / '+nt+' 条记录吻合。</b>　在完整转弯段，把每条仿真 RCOU 与同一时刻或紧随其后的第一帧接口原值对照，两路均相等才算吻合。1000 Hz 是仿真内层更新率，接口原值每 20 ms 保存一次，飞控 RCOU 约每 40 ms 保存一次。</p>'+
+  '<p>沿用闭环回放的时间轴，扣除预热、JSON 起点差和固件时钟累计取整差，未按峰值平移。每条记录保持至下一条，两边任一更新就重新计算差值。平均差、平均绝对差和均方根误差按持续时间加权。极值来自各自窗口内的记录。记录之间的真实 PWM 可能有变化。</p>'+
+  '<p><a href="../'+xx.path+'/internal_RCOU.csv">仿真飞控输出</a>　<a href="../'+xx.path+'/native_link.csv">换算前后接口记录</a></p></section>');
+ plot('滚转角目标 · ATT.DesRoll / °',[['实飞',colors.F,d.F.cmd,false],['仿真',colors.X,d.X.cmd,false]],true);
+ plot('滚转角速度 · IMU0 / °/s',[['实飞',colors.F,d.F.imup,false],['仿真',colors.X,d.X.imup,false]]);
+ block('<section id="servoInfo"><h2>相同 PWM 能使副翼转过相同角度吗？</h2>'+
+  '<p>这些曲线只说明飞控发出了什么指令。舵机还要通过连杆推动副翼，克服惯性、摩擦和气动力。观察带着这些负载时，副翼多久开始动、动多快、最终到哪，就是测量带载响应。</p>'+
+  '<p>纯延迟决定什么时候开始动，时间常数决定开始动后追上目标有多快。下面用 0° 到 10° 的指令演示一阶响应，固定纯延迟 4 ms，忽略死区、限速、机械限位及离散更新。</p>'+
+  '<div id="tauDemo"><svg viewBox="0 0 568 243" role="img" aria-label="一阶响应示意，目标为 10 度"></svg><div><label for="tauRange">时间常数 τ　<b id="tauRead"></b></label><input id="tauRange" type="range" min="15" max="75" step="5" value="35"><p id="tauTimes"></p><p class="guideNote">拖动滑块只改变示意曲线。工程中使用的 35 ms 是假设值，图中没有实测舵角。</p></div></div>'+
+  '<p>要辨识真机数值，需要同步测量 PWM 和实际舵面角度。仅靠 RCOU 和机身角速度无法分离舵机、气动与惯量各自的影响。</p></section>');
+ servoExample();
+ drawAll()
+}
+function renderTau(d){
+ const {rows,series}=D.tau, sims=rows.slice(1), f=rows[0], b=sims[0], last=sims[sims.length-1];
+ const palette={F:'#08736c',35:'#2c55cc',50:'#a65c00',70:'#8439a7',100:'#c43932'};
+ const label=m=>m.case==='F'?'实飞':m.tau_ms+' ms';
+ const name=m=>'<span class="tauName" style="color:'+palette[m.case]+'">'+label(m)+'</span>';
+ const curves={F:d.F,35:d.X,...series};
+ const line=(m,key)=>[label(m),palette[m.case],curves[m.case][key],m.tau_ms===50||m.tau_ms===70];
+ const block=html=>$('graphs').insertAdjacentHTML('beforeend',html);
+ const signed=(x,n=0)=>(x>0?'+':'')+fix(x,n);
+ const table=(cols,body)=>'<div class="scroll"><table><thead><tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>';
+ const best=key=>sims.reduce((r,m)=>m[key]<r[key]?m:r);
+ const card=(title,key,n,unit)=>'<div class="metric"><small>'+title+' · '+unit+'</small><strong>'+fix(b[key],n)+'<i>→</i><em>'+fix(last[key],n)+'</em></strong><small>实飞 '+fix(f[key],n)+'　组间变化 '+signed(last[key]-b[key],n)+'</small></div>';
+ const closest=sims.reduce((r,m)=>Math.abs(m.p_min-f.p_min)<Math.abs(r.p_min-f.p_min)?m:r);
+ const bestP=best('p_rmse_3s'),bestRoll=best('roll_rmse_3s');
+ const verdict=bestP===bestRoll?label(bestP)+' 组的角速度与滚转角均方根误差最小。':'角速度和滚转角均方根误差最小的分别为 '+label(bestP)+' 和 '+label(bestRoll)+'。';
+ $('status').textContent='四组闭环回放仅改变左右副翼时间常数。换向后 3 s 内，'+verdict+'下方卡片比较 35 → 100 ms。';
+ $('cards').innerHTML=card('滚转角速度负峰','p_min',2,'°/s')+card('角速度到峰时间','p_time_ms',0,'ms')+card('最小滚转角','roll_min',2,'°');
+ $('guide').textContent=(view==='turn'?'横轴从实飞 1513 s 起算，虚线为换向时刻。':'横轴单位 s，0 为实飞滚转目标由正转负的时刻。')+'卡片和峰值表固定取换向后 3 s，不平移曲线。';
+ plot('滚转角速度 p · IMU 0 / °/s',rows.map(m=>line(m,'imup')));
+ plot('滚转角 φ · ATT / °',[['实飞目标','#707e8e',d.F.cmd,true],...rows.map(m=>line(m,'roll'))]);
+ block('<section id="tauPeaks"><h2>换向后的幅值与时刻<small>以实飞目标换向为 0 ms</small></h2>'+
+  table(['工况','角速度负峰 °/s','到峰 ms','比实飞晚 ms','滚转角过零 ms','最小滚转角 °','到最小角 ms'],
+   rows.map(m=>tab([name(m),fix(m.p_min),fix(m.p_time_ms,0),m===f?'—':signed(m.p_time_ms-f.p_time_ms),fix(m.zero_ms,0),fix(m.roll_min),fix(m.roll_time_ms,0)]).replace('<tr>',m===f?'<tr class="flight">':'<tr>')))+
+  '<p class="secondary">角速度取机体系陀螺 X 轴，滚转角取姿态估计。过零时刻在相邻两个滚转角样本之间线性估计。两种负峰直接取各自的原始记录点，采样间隔约 20 和 40 ms，读数精度受此限制。</p></section>');
+ const keys=['p_rmse_3s','roll_rmse_3s','p_rmse_17s','roll_rmse_17s'];
+ block('<section id="tauErrors"><h2>与实飞的均方根误差（RMSE）<small>每列最小值用绿色标出</small></h2>'+
+  table(['副翼 τ','换向 3 s · p (°/s)','换向 3 s · φ (°)','转弯 17 s · p (°/s)','转弯 17 s · φ (°)'],
+   sims.map(m=>'<tr><td>'+name(m)+'</td>'+keys.map(k=>'<td'+(m===best(k)?' class="closest"':'')+'>'+fix(m[k],3)+'</td>').join('')+'</tr>'))+
+  '<p>只看角速度负峰，最接近实飞的是 <b>'+label(closest)+'</b>，幅值仍相差 '+fix(Math.abs(closest.p_min-f.p_min))+' °/s。比较整个换向过程时，'+verdict+'单次转弯无法单独辨识真机的带载时间常数。</p></section>');
+ block('<section id="tauChanges"><h2>相对 35 ms 的变化<small>正值表示增加或推迟</small></h2>'+
+  table(['副翼 τ','负峰幅值变化 °/s','到峰变化 ms','过零变化 ms','最小角变化 °','最大 |Δp| °/s','最大 |Δφ| °'],
+   sims.slice(1).map(m=>tab([name(m),signed(Math.abs(m.p_min)-Math.abs(b.p_min),2),signed(m.p_time_ms-b.p_time_ms),signed(m.zero_ms-b.zero_ms),signed(m.roll_min-b.roll_min,2),fix(m.p_max_abs_change_3s),fix(m.roll_max_abs_change_3s)])))+
+  '<p class="secondary">表中前四列分别比较各组的特征值。最后两列逐时刻计算各组与 35 ms 组的差，在换向后 3 s 内取绝对值最大值。即使峰值相近，到峰时刻不同也会造成明显的瞬时差异。</p></section>');
+ for(const [key,title] of [['imup','相对 35 ms 的角速度变化 Δp / °/s'],['roll','相对 35 ms 的滚转角变化 Δφ / °']]){
+  plot(title,sims.slice(1).map(m=>line(m,'delta_'+key)));
+  $('graphs').lastElementChild.classList.add('deltaPlot')
+ }
+ const wings=m=>fix(m.left_peak_deg)+' / '+fix(m.right_peak_deg);
+ block('<section id="tauActuator"><h2>副翼变慢时，飞控给出的指令也会改变<small>换向后 3 s · 仅仿真</small></h2>'+
+  table(['副翼 τ','左 / 右最高 PWM (μs)','左 / 右舵角峰值 (°)','左 / 右舵角到峰 (ms)','IMU 到峰 (ms)'],
+   sims.map(m=>tab([name(m),m.C1_max_us+' / '+m.C5_max_us,wings(m),fix(m.left_peak_ms,0)+' / '+fix(m.right_peak_ms,0),fix(m.p_time_ms,0)])))+
+  '<p>四组的姿态指令相同，飞控根据各自的实时反馈调整 PWM。闭环中，时间常数增大并不意味着舵角峰值会同比减小。</p>'+
+  '<p class="secondary">PWM 取行程比例换算前的 C1、C5 原始输出。舵角取模型中各侧绝对值最大的记录并保留正负号。各列峰值独立取样，不能据此推算真机舵角或固定延迟。</p></section>');
+ block('<section id="tauSource"><h2>本次试验如何控制变量</h2>'+
+  '<p>沿用 35 ms 新接口基准，另外三组各自重新运行闭环。四组使用同一份滚转与俯仰指令，飞控根据各自反馈重新计算 PWM。升降舵与方向舵保持 35 ms，副翼纯延迟 4 ms、死区 5 μs、速率上限 370°/s、行程映射不变。</p>'+
+  '<p>实飞取 00000015.BIN 的 AUTO 段。仿真在无风 FBWA 下回放实飞姿态目标，使用相同的 '+D.parameter_count+' 项实飞参数和同一版固件。控制循环 50 Hz，舵机模型 200 Hz，SITL 接口 1000 Hz，陀螺低通 20 Hz。每组独立预热，换向开始时的飞机状态可以随副翼响应而改变。</p>'+
+  '<p>完整转弯覆盖 1513–1530 s，换向起点为 1517.770335 s。沿用原网页误差算法，按实飞时间对仿真角速度线性插值，对滚转角取当时最新的仿真记录。原始曲线 CSV 中 F 代表实飞，数字代表副翼时间常数（ms）。仿真在窗口前后各保留一个采样点供边界配对，以 in_turn_window 标注统计范围。</p>'+
+  '<p><a href="turn_tau_summary.csv">四组指标 CSV</a>　<a href="turn_tau_samples.csv">实飞与仿真原始曲线 CSV</a></p>'+
+  '<details><summary>模型与日志核验记录</summary><p>按各组进入模型的 PWM 复算左右副翼舵角，与仿真舵角逐点核对。表中的复算误差仅检验仿真参数是否生效，真机未提供舵角测量。飞控角速度与模型真值分别取自 SITL 日志和六自由度模型。</p>'+
+  table(['副翼 τ','左 / 右复算最大误差 °','模型 p 负峰 °/s','IMU p 负峰 °/s','飞控目标转负 ms','试验记录'],
+   sims.map(m=>tab([name(m),m.left_check_deg.toExponential(1)+' / '+m.right_check_deg.toExponential(1),fix(m.plant_p_min),fix(m.p_min),fix(m.target_ms,0),'<a href="../'+m.path+'/run_record.json">配置</a>　<a href="../'+m.path+'/trace.csv">轨迹</a>　<a href="../'+m.path+'/parameter_validation.csv">参数</a>'])))+
+  '<p>在当前工程根目录的 MATLAB 中执行 <code>run(\'tracking_test/run_x6pro_tau_sweep.m\')</code> 可重新运行三个补充工况并更新此页。</p></details></section>');
+ drawAll()
+}
+function render(){
+ const pwm=kind==='pwm',tau=kind==='tau';
+ if(((pwm||tau)&&view==='cruise')||(!pwm&&!tau&&view==='detail'))view='focus';
+ $('pwmTools').hidden=!pwm;
+ $('zoomBtn').hidden=!(pwm||tau);
+ $('cruiseBtn').hidden=pwm||tau;
+ $('baselineReview').hidden=tau;
+ document.body.classList.toggle('tauMode',tau);
+ document.body.classList.toggle('pwmMode',pwm);
+ document.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.kind===kind||b.dataset.window===view));
+ const w=view==='cruise'?'cruise':'turn', d=D.series[w],focus=view==='focus',test=kind==='test';
+ L=focus?ev-.5:w==='turn'?1513:1470;H=focus?ev+3:w==='turn'?1530:1510;base=focus?ev:L;
+ $('guide').textContent=(focus?'横轴为距换向的时间（s），0 对应实飞 1517.770335 s。':'横轴为相对 '+L+' s 的时间（s）。')+(test?'上方为'+(w==='turn'?'完整转弯':'巡航')+'滚转角速度指标，输入固定为旧 B。':(focus?'上方指标取换向后 3 s。':'')+'原始曲线未按峰值移相。');
+ $('graphs').innerHTML='';plots=[];hover=null;
+ if(tau){
+  if(view==='detail'){L=ev-.1;H=ev+.8;base=ev}
+  renderTau(d);return
+ }
+ if(pwm){
+  if(view==='detail'){L=ev-.1;H=ev+.4;base=ev}
+  renderPwm(d);return
+ }
+ const u=D.checks.find(o=>o.window===w&&o.axis==='p'),m=D.metrics.filter(q=>q.window===w);
+ const cards=test?[['旧滤波复现误差 · 去均值',fix(u.centered_rmse_vs_old,4)+' °/s'],['50 次/s · 与输入的差',fix(u.old_vs_truth,3)+' °/s'],['1000 次/s · 与输入的差',fix(u.new_vs_truth,3)+' °/s']]:['B','C','X'].map(k=>{let q=m.find(r=>r.case===k);return [names[k]+' · 滚转 RMSE',q?fix(focus?q.roll_3s_rmse:q.roll_rmse,3)+'°':w==='cruise'&&k==='C'?'未安排':'待复跑']});
+ $('cards').innerHTML=cards.map(([a,b])=>'<div class="metric"><small>'+a+'</small><strong>'+b+'</strong></div>').join('');
+ const showPair=focus&&!test&&cx&&xx;
+ if(showPair){
+  $('status').textContent='两组 X6 的实飞参数和指令表一致。将 SITL 内层 JSON 从 50 Hz 提到 1000 Hz 后，仿真 IMU 已能跟上模型。控制循环仍为 50 Hz，陀螺低通仍为 20 Hz。';
+  $('guide').textContent='换向时刻为 0 s。圆点标出随后 3 s 的滚转角速度负峰。日志约每 20 ms 记录一次，峰值间隔不代表固定延迟。';
+  const compare=[['模型到 IMU 的负峰间隔','peak_dt_ms',0,' ms'],['IMU 与模型的负峰幅值比','p_peak_ratio',2,'%'],['完整转弯 · IMU 对模型 RMSE','p_imu_vs_sent_rmse',3,' °/s']];
+  $('cards').innerHTML=compare.map(([label,key,n,unit])=>{
+   const value=q=>fix(q[key]*(unit==='%'?100:1),n)+unit;
+   return '<div class="metric"><small>'+label+'</small><strong>'+value(cx)+'<i>→</i><em>'+value(xx)+'</em></strong></div>'
+  }).join('');
+  const container=document.createElement('div');container.className='paired';$('graphs').append(container);
+  const modelGyro=k=>[['模型输出',colors.T,d[k].p,true],['仿真 IMU',colors[k],d[k].imup,false]];
+  const common=[...modelGyro('C'),...modelGyro('X')];
+  for(const metric of [cx,xx])plot(names[metric.case]+'　·　滚转角速度 / °/s',modelGyro(metric.case),false,{container,common,metric});
+  const note=document.createElement('div');note.className='callout';
+  note.innerHTML='<b>与实飞仍有差距</b>　新接口的 IMU 负峰为 '+fix(xx.imup_min)+' °/s，实飞为 '+fix(xx.flight_imup_min)+' °/s，仿真幅值大 '+fix(100*(Math.abs(xx.imup_min/xx.flight_imup_min)-1),1)+'%。下方保留原始时间对齐。　<a href="#timing">查看切换时刻</a>　<a href="#cause">查看滤波验证</a>';
+  $('graphs').append(note)
+ }else if(complete){
+  $('status').textContent=test?'固定旧 B 的模型输入，独立计算两种更新频率下的滤波输出。此页蓝色虚线为计算结果，不含闭环反馈。':w==='cruise'?'巡航比较旧 B 和新接口，两组的参数和接口均有变化。未单独运行巡航 50 Hz 对照。':'完整转弯共 17 s。旧 B 为历史参考，两组 X6 使用同一套实飞参数和同一份角度指令。';
+ }
+ if(test){
+  for(let [c,label] of [['p','滚转'],['q','俯仰'],['r','偏航']])plot(label+'角速度 '+c+' / °/s',[['旧模型输入',colors.T,d.B[c],false],['旧 IMU 记录',colors.B,d.B['imu'+c],false],['50 次/s 计算','#383e43',d.test['slow'+c],true],['1000 次/s 计算',colors.X,d.test['fast'+c],true]]);
+ }else{
+  const keys=['F','B','C','X'].filter(k=>d[k]);
+  const curves=s=>keys.filter(k=>d[k][s]).map(k=>[names[k],colors[k],d[k][s],k==='C']);
+  plot('IMU 滚转角速度 / °/s',curves('imup'));
+  plot('滚转角 / °',[['实飞目标','#778591',d.F.cmd,true],...curves('roll')]);
+  for(let k of keys.slice(1))plot(names[k]+' · 角速度反馈 / °/s',[['模型真值',colors.T,d[k].p,true],['仿真 IMU',colors[k],d[k].imup,false],['PIDR.Act','#314a54',d[k].act,true],['实飞 IMU',colors.F,d.F.imup,false]]);
+  for(const [label,field] of [['滚转角速度反馈 PIDR.Act / °/s','act'],['滚转角速度目标 PIDR.Tar / °/s','tar'],['滚转角目标 / °','cmd'],['滚转角误差 / °','err'],['俯仰角 / °','pitch'],['俯仰角速度 / °/s','imuq'],['偏航角速度 / °/s','imur']])plot(label,curves(field),field==='cmd');
+ }drawAll()
+}
+$('which').onclick=e=>{if(e.target.dataset.kind){kind=e.target.dataset.kind;render()}};
+$('tabs').onclick=e=>{if(e.target.dataset.window){view=e.target.dataset.window;render()}};
+$('pwmSource').onchange=render;
+addEventListener('resize',drawAll);render();
+</script></html>

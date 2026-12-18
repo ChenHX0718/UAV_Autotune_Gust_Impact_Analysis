@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from collections import deque
+from x6pro_link import NativeLink
 
 os.environ["MAVLINK20"] = "1"
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
@@ -49,6 +50,35 @@ def link_addresses():
 def get_parameters(path):
     with path.open(encoding="utf-8-sig") as f:
         return {row[0]: float(row[1]) for row in csv.reader(f) if row and not row[0].startswith("#")}
+
+
+def save_clock_evidence(repo, run, commit):
+    """Record the clock implementation of the exact checked-out SITL source."""
+    names = {
+        "AP_InertialSensor/AP_InertialSensor_SITL.cpp": ("generate_gyro(", "next_gyro_sample", "gyro_sample_hz", "register_gyro", "timer_update"),
+        "AP_InertialSensor/AP_InertialSensor.cpp": ("AP_InertialSensor_SITL", "SITL::", "gyro_sample_hz", "INS_SITL_SENSOR"),
+        "AP_InertialSensor/AP_InertialSensor_SITL.h": ("INS_SITL_SENSOR", "gyro_sample_hz"),
+        "AP_InertialSensor/AP_InertialSensor_Backend.cpp": ("_gyro_filter[", "_gyro_raw_sample_rates", "set_cutoff_frequency", "gyro_rate =", "sensor_rate", "constrain_float(rate"),
+        "Filter/LowPassFilter2p.cpp": ("sample_freq", "cutoff_freq"),
+        "SITL/SIM_JSON.cpp": ("frame_counter", "timestamp", "frame_rate"),
+    }
+    lines = ["SITL source " + commit]
+    for header in (repo / "libraries/AP_InertialSensor").glob("*.h"):
+        relative = str(header.relative_to(repo / "libraries"))
+        if relative not in names and b"INS_SITL_SENSOR" in header.read_bytes():
+            names[relative] = ("INS_SITL_SENSOR",)
+    for name, patterns in names.items():
+        source = repo / "libraries" / name
+        if not source.is_file():
+            lines.append("Missing file " + name)
+            continue
+        content = source.read_bytes()
+        lines.append(f"\n{name}  SHA256 {hashlib.sha256(content).hexdigest()}")
+        text = content.decode("utf-8", errors="replace").splitlines()
+        indices = {i for j, line in enumerate(text) if any(p in line for p in patterns)
+                   for i in range(max(0, j-2), min(len(text), j+4))}
+        lines.extend(f"{i+1:5d}  {text[i]}" for i in sorted(indices))
+    (run / "sitl_sensor_clock.txt").write_text("\n".join(lines)+"\n", encoding="utf-8")
 
 
 def clamp(value, lower, upper):
@@ -253,6 +283,13 @@ class Tracking:
         frame["rc"]["rc_1"] = rc_us(roll_input, params, 1)
         frame["rc"]["rc_2"] = rc_us(clamp(pitch_input,-1,1), params, 2)
         original_throttle_rc = frame["rc"]["rc_3"]
+        if "native_rate_hz" in self.s:
+            # Preserve throttle fraction and neutral rudder across the RC calibration change.
+            frac = clamp((original_throttle_rc-1000.)/1000.,0.,1.)
+            if params['RC3_REVERSED']:
+                frac=1.-frac
+            frame['rc']['rc_3']=round(params['RC3_MIN']+frac*(params['RC3_MAX']-params['RC3_MIN']))
+            frame['rc']['rc_4']=int(params['RC4_TRIM'])
         speed_probe = self.s.get("throttle_speed_probe")
         speed_reference = self.s["initial_airspeed_mps"]
         if speed_probe is not None:
@@ -295,6 +332,8 @@ def start(run):
                                 "status", "--porcelain", "--untracked-files=no"]):
         raise RuntimeError("The pinned firmware source has tracked changes.")
     binary = repo / s["binary_relative_path"]
+    if "native_rate_hz" in s:
+        save_clock_evidence(repo, run, commit)
     host, guest = link_addresses()
     for marker in ("eeprom.bin", "logs", "tracking_link.json"):
         if (run / marker).exists():
@@ -309,6 +348,7 @@ def start(run):
           socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as spare_mav2,
           selectors.DefaultSelector() as selector,
           (run / "sitl_console.log").open("wb") as console,
+          (run / "native_link.csv").open("w", newline="", encoding="utf-8") as native_log,
           (run / "tracking_command_trace.csv").open("w", newline="", encoding="utf-8") as log):
         plant.bind((guest, 0))
         link_port = plant.getsockname()[1]
@@ -319,11 +359,12 @@ def start(run):
         spare_mav2.bind((LOOPBACK, 0))
         mav_port = mav.getsockname()[1]
         sim = Tracking(run, s, get_parameters(run / "parameter_snapshot.param"))
+        native = NativeLink(s,sim.p,csv.writer(native_log)) if 'native_rate_hz' in s else None
         sim.mav = mavlink.MAVLink(MavOutput(sim, mav), srcSystem=GCS_ID, srcComponent=190)
         sim.mav.robust_parsing = True
         argv = [str(binary), "--model", "JSON:127.0.0.1", "--sim-port-out", str(firmware.getsockname()[1]),
                 "--rc-in-port", str(link_port), "--irlock-port", str(link_port),
-                "--rate", str(round(1/s["step_s"])), "--speedup", str(s["speedup"]),
+                "--rate", str(s.get("native_rate_hz",round(1/s["step_s"]))), "--speedup", str(s["speedup"]),
                 "--defaults", str(run / "parameter_snapshot.param"), "--wipe",
                 "--home", ",".join(str(x) for x in s["home"])]
         # Only self-hosted MAVLink. No serial devices, GCS forwarding or TCP.
@@ -375,9 +416,15 @@ def start(run):
                             if len(packet) != SERVO.size or struct.unpack_from("<H", packet)[0] != 18458:
                                 continue
                             firmware_peer = peer
+                            if native:
+                                outer,subframe=native.reply(packet)
+                                if subframe is not None:
+                                    firmware.sendto(subframe,firmware_peer)
+                                if outer is None:
+                                    continue
                             sim.previous_pwm = SERVO.unpack(packet)[5]
                             try:
-                                plant.send(packet)
+                                plant.send(outer if native else packet)
                             except ConnectionRefusedError:
                                 # Before MATLAB binds, Windows may reject the
                                 # native initial packet; firmware will resend.
@@ -402,7 +449,8 @@ def start(run):
                                 if not row:
                                     continue
                                 first = b"\n" if sim.last_fdm == 0 else b""
-                                firmware.sendto(sim.map_frame(first + row + b"\n", trace), firmware_peer)
+                                adapted=sim.map_frame(first + row + b"\n", trace)
+                                firmware.sendto(native.submit(adapted) if native else adapted, firmware_peer)
                                 last_plant_wall = time.monotonic()
                                 sim.mav_send()
                                 if sim.now % 1 < 0.02 or sim.terminal:
@@ -410,7 +458,7 @@ def start(run):
                     if final_wall is not None and time.monotonic()-final_wall > 0.6:
                         break
                     timeout = 60 if sim.last_fdm else 180
-                    if sim.terminal is None and time.monotonic()-last_plant_wall > timeout:
+                    if final_wall is None and time.monotonic()-last_plant_wall > timeout:
                         sim.terminal_status("link_error", f"No MATLAB JSON for {timeout} wall seconds.")
                         break
                 if process.poll() is not None and not stopping and sim.terminal is None:

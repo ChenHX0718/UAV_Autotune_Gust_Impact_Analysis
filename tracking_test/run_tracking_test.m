@@ -1,6 +1,6 @@
 % 跟踪测试入口。配置中的角度用度，时间用秒，空速用 m/s。
 cfg = struct;
-cfg.profile = "project_original";   % 或 "flightlog_matched"
+cfg.profile = "x6pro_native";       % 实飞参数与 1000 Hz SITL 接口。复现旧测试时才选 project_original。
 cfg.suite = false;                  % true：依次独立运行 T0–T3，使用下方预热等全局设置
 cfg.name = "custom";
 cfg.warmup_s = 20;
