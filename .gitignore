@@ -1,0 +1,61 @@
+# Generated simulation, validation and tracking results
+/results/
+/tracking_test/results/
+
+# Local tracking report and post-test audit outputs
+/tracking_test/REPORT_基本跟踪能力.md
+/tracking_test/configs/工程_SHA256_测试后.csv
+/tracking_test/configs/完整性核对汇总.json
+
+# Local flight logs, parsed/replay data and log-derived exports
+/tracking_test/data/
+/tracking_test/configs/flightlog_parameter_events.csv
+/tracking_test/configs/flightlog_parameter_mapping.csv
+/tracking_test/configs/flightlog_parameters_*.csv
+/tracking_test/configs/实飞日志_SHA256_测试前.csv
+/tracking_test/configs/实飞日志_SHA256_测试后.csv
+*.[Bb][Ii][Nn]
+*.[Tt][Ll][Oo][Gg]
+*.[Uu][Ll][Gg]
+*.[Ll][Oo][Gg]
+
+# Local project archives
+/tracking_test.zip
+/UAV_Autotune_v5_4_1_Validation_Fix.zip
+
+# Python helper caches
+__pycache__/
+*.py[cod]
+
+# ==============================
+# MATLAB / Simulink generated files
+# ==============================
+
+# Simulink cache / generated code
+slprj/
+codegen/
+sccprj/
+*.slxc
+
+# MATLAB temporary / autosave files
+*.asv
+*.autosave
+*.m~
+
+# Simulink temporary files
+*.slx.autosave
+*.mdl.autosave
+
+# Common generated cache files
+simulink_cache.xml
+checksumOfCache.mat
+varInfo.mat
+
+# OS temporary files
+Thumbs.db
+.DS_Store
+
+# Editor temporary files
+*.tmp
+*.bak
+~$*
