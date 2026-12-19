@@ -1,12 +1,24 @@
 # 姿态跟踪测试
 
+## AR20 滚转基准（2026-12-19）
+
+UAV_A 默认读取仓库内的 AR20 刚体惯量和 15 项横侧向导数。常规仿真不提前发指令。执行 `run('tracking_test/run_x6pro_timing_ar20.m')` 可依次对照旧 XFLR5 与新 AR20 参数，两组仅将滚转指令提前 40 ms，记录 1 ms 原生 PWM。详见[版本说明与离线报告](reports/ar20_20261219/README.md)。
+
+## UAV_A 副翼行程修正（2026-12-19）
+
+左右副翼的安装行程均为 ±20°。模型保留原始 PWM 标定曲线的形状，分别对中立点两侧归一化，再按新行程换算实际偏角。飞控输出通道、方向和中立 PWM 不变。副翼时间常数为 35 ms，纯延迟为 4 ms。
+
+从工程根目录在 MATLAB 执行 `run('tracking_test/run_x6pro_aileron20.m')` 可复跑原 XFLR5 参数的未提前 X6 Pro 转弯对照组。入口先检查左右副翼的中立与端点，结果位于 `results/*_T1_Aileron20_x6pro_native/`。运行记录的 `aileron_limits_deg` 两行依次为左、右副翼的最小和最大偏角。
+
+2026-12-18 的副翼时间常数和惯量归档采用修正前的行程。归档离线复算仍保留原结果。用当前模型重新扫描时应从新批次开始，保留 `reuseArchived35 = false`，避免混用不同行程。
+
 ## 展向质量分布与转动惯量敏感性
 
 **直接查看已完成结果**　下载后用浏览器打开 [inertia.html](reports/inertia_20261218/inertia.html)。网页已内嵌 13 组惯量的曲线和指标。另见[结果、图解与离线复核方法](reports/inertia_20261218/README.md)。只有需要新仿真时才执行下面的 MATLAB 入口。
 
 从仓库根目录在 MATLAB 执行 `run('tracking_test/run_x6pro_inertia.m')`。使用与[副翼分析](baselines/x6pro_turn/README.md)相同的 MATLAB、Python、WSL 和 ArduPlane 环境。代码从仓库读取指令、202 项参数及实飞参考，无需本机的原始 BIN、历史转弯数据或旧仿真目录。T1、T2 为本次惯量试验的编号，与通用跟踪测试中的编号独立。
 
-- 扫描 Iₓ 相对 7.533 kg·m² 的 0、±2%、±5%、±10%、±15%、±20%、±30%。I_z 同步增加相同绝对量，Iᵧ、xz 项、质量和重心不变。只在仿真副本设置惯量，不更改保存的飞机模型。
+- 本版扫描 Iₓ 相对 7.53261 kg·m²（旧归档为 7.533 kg·m²） 的 0、±2%、±5%、±10%、±15%、±20%、±30%。I_z 同步增加相同绝对量，Iᵧ、xz 项、质量和重心不变。只在仿真副本设置惯量，不更改保存的飞机模型。
 - 每组单独启动两个闭环，均预热 20 s。T1 回放实飞转弯指令，取 1513–1530 s。T2 保持配平俯仰，滚转按 0°、10°、0°、−10°、0° 各保持 10 s。固定 35 ms 副翼时间常数及 4 ms 纯延迟。
 - 在 `results/X6Pro_inertia_*/` 查看 `status.txt`。每次通过后，`T1_A07.txt` 等文件记录该次仿真的相对目录名。正常中断后重新执行入口可续跑。若 MATLAB 异常退出留下 `running.lock`，先确认原批次已停止，再移除对应批次的锁文件。需完全重跑时将入口的 `newInertiaCampaign` 设为 `true`。
 - 以模型真值对同一指令的响应为主。T1 比较换向后 3 s 的角速度负峰、17 s 内的最大同刻角差和请求角跟踪 RMSE。T2 比较四个阶跃各自的峰值和瞬态指标，并对全程计算同刻角差及跟踪 RMSE。实飞 IMU、姿态和行程换算前的 C1、C5 只用于 T1 的对照记录。
@@ -26,7 +38,7 @@ python -X utf8 -m unittest discover -s tracking_test/helpers -p "test_x6pro*.py"
 从仓库根目录执行以下命令。两种方式均不需要原始飞行日志或旧结果目录。详见 [基准包、依赖和运行说明](baselines/x6pro_turn/README.md)。
 
 - 用 Python 直接重算四组结果和网页，运行 `python -X utf8 tracking_test/helpers/x6pro_tau_replay.py`。
-- 用 MATLAB、Simulink 和 SITL 重新运行闭环，执行 `run('tracking_test/run_x6pro_tau_sweep.m')`。默认四组全跑，可选复用原 35 ms 基准。
+- 用 MATLAB、Simulink 和 SITL 重新运行闭环，执行 `run('tracking_test/run_x6pro_tau_sweep.m')`。本版需四组全跑，保持 `reuseArchived35 = false`。
 - 只想看已发布的结果，可打开 [副翼分析原始报告](reports/aileron_tau_20261218/README.md)。
 
 ## 零一 X6 Pro 实飞回放和 IMU 对照

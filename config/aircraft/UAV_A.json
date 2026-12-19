@@ -29,8 +29,8 @@
     "aileron_right": 5
   },
   "surface_limits_deg": {
-    "aileron_left": [-30.55, 37.85],
-    "aileron_right": [-37.85, 30.55],
+    "aileron_left": [-20, 20],
+    "aileron_right": [-20, 20],
     "elevator": [-12, 10],
     "rudder": [-22, 22]
   },

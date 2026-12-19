@@ -25,24 +25,22 @@ for item = 1:numel(surfaceNames)
         physical = uav_servo_mapping(P,command,"pwm_to_command");
         modelPlant(row) = rad2deg(physical(channelIndices(item)));
     end
-    modelRawConvention = modelPlant/cfg.installation_sign;
-    measuredLimited = min(max(rawMeasured, ...
-        cfg.min_deflection_deg/cfg.installation_sign), ...
-        cfg.max_deflection_deg/cfg.installation_sign);
-    if cfg.installation_sign < 0
-        measuredLimited = min(max(rawMeasured, ...
-            cfg.max_deflection_deg/cfg.installation_sign), ...
-            cfg.min_deflection_deg/cfg.installation_sign);
+    % Reconstruct the installed static curve from the two worksheet branches.
+    rawSigned = rawMeasured*cfg.installation_sign;
+    expected = max(rawSigned,0)/max(rawSigned)*cfg.max_deflection_deg + ...
+        min(rawSigned,0)/min(rawSigned)*cfg.min_deflection_deg;
+    if item <= 2
+        assert(isequal([cfg.min_deflection_deg cfg.max_deflection_deg],[-20 20]));
     end
-    errorDeg = modelRawConvention-measuredLimited;
+    errorDeg = modelPlant-expected;
     staticRows = [staticRows;table(name,string(cfg.data_source), ...
         sqrt(mean(errorDeg.^2)),mean(abs(errorDeg)),max(abs(errorDeg)), ...
         cfg.neutral_pwm,cfg.min_pwm,cfg.max_pwm, ...
         'VariableNames',{'Surface','DataSource','RMSE_deg','MAE_deg', ...
         'MaximumError_deg','NeutralPWM_us','MinimumPWM_us','MaximumPWM_us'})]; %#ok<AGROW>
     nexttile;
-    plot(pwm,rawMeasured,"o","LineWidth",1.2,"DisplayName","Excel / substitute"); hold on;
-    plot(pwm,modelRawConvention,"-","LineWidth",1.4,"DisplayName","Model");
+    plot(pwm,expected,"o","LineWidth",1.2,"DisplayName","Scaled calibration"); hold on;
+    plot(pwm,modelPlant,"-","LineWidth",1.4,"DisplayName","Model");
     grid on; xlabel("PWM (us)"); ylabel("Deflection (deg)");
     title(strrep(name,"_"," ")); legend("Location","best");
 end

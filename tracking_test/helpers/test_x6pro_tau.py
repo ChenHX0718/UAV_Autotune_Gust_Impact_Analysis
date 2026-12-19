@@ -22,6 +22,26 @@ class TauTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_motion(tr, tau, 0, 1)
 
+    def test_rescaled_aileron_travel(self):
+        # Both signs, two internal knots and both end stops. The lag operates
+        # on the rescaled target, never on a clipped original position.
+        t = np.arange(51)/50
+        a = np.exp(-5/35)
+        for pwm, target in [(1007, -20), (1204, -20*15.65/30.55),
+                            (1500, 20*5.6/37.85), (2029, 20)]:
+            # Full-travel steps also hit the 370 deg/s rate limit.
+            ticks = [0.]
+            for tick in range(4*(len(t)-1)):
+                demand = target*(.2 if tick == 0 else 1.)
+                ticks.append(ticks[-1]+np.clip((demand-ticks[-1])*(1-a), -1.85, 1.85))
+            y = np.array(ticks[::4])
+            tr = pd.DataFrame(dict(time_s=t, model_time_s=t, aileron_left_pwm_us=pwm,
+                                   aileron_right_pwm_us=pwm, aileron_left_deg=y, aileron_right_deg=-y))
+            err = check_motion(tr, 35, 0, 1, limits_deg=[[-20,20],[-20,20]])
+            self.assertLess(max(err), 1e-10)
+            with self.assertRaises(ValueError):
+                check_motion(tr, 35, 0, 1)
+
     def test_peak_stays_on_sample_and_zero_crossing_interpolates(self):
         tp = np.arange(-5, 165)/50
         ta = np.arange(-2, 85)/25

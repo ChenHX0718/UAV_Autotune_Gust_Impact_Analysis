@@ -8,6 +8,7 @@ arguments
     options.ActuatorFidelity (1,1) string = ""
     options.SensorFidelity (1,1) string = ""
     options.RandomSeed (1,1) double = NaN
+    options.UavALateral (1,1) string = ""
 end
 root = uav.projectRoot();
 airspeed = double(cfg.aircraft.nominal_airspeed_mps);
@@ -17,7 +18,7 @@ if isfinite(options.InitialAirspeed)
     end
     airspeed = options.InitialAirspeed;
 end
-P = uav_config(string(cfg.aircraft.aircraft_id),airspeed);
+P = uav_config(string(cfg.aircraft.aircraft_id),airspeed,options.UavALateral);
 baselineFile = fullfile(root,"config","autotune","baseline.param");
 [P,selectedParameters] = uav.applyParamFile(P,baselineFile);
 

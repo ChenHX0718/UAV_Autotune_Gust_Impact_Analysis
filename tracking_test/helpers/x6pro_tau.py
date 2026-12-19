@@ -56,7 +56,7 @@ def verify_run(reference, run, tau, reference_tau=35):
         raise ValueError(f"Firmware, timing or transport mismatch in {run}")
 
 
-def check_motion(trace, tau, start, end, *, previous_tick=None):
+def check_motion(trace, tau, start, end, *, previous_tick=None, limits_deg=None):
     """Verify actual servo dynamics independently, including the archived 35 ms run.
 
     Use mapped plant PWM only for this check. Roll responses always come from
@@ -66,11 +66,22 @@ def check_motion(trace, tau, start, end, *, previous_tick=None):
     fraction = 1 - np.exp(-dt / (tau * .001))
     knots = [1007, 1101, 1204, 1301, 1410, 1500, 1598, 1701, 1798, 1914, 2029]
     angles = [30.55, 22.75, 15.65, 7.75, 0, -5.6, -12.1, -18.85, -25.15, -32.1, -37.85]
+    # Pre-travel-correction archives used the unscaled signed worksheet.
+    # Never reinterpret those historical traces using today's aircraft file.
+    if limits_deg is not None:
+        limits_deg = np.asarray(limits_deg, dtype=float)
+        if (limits_deg.shape != (2, 2) or not np.isfinite(limits_deg).all()
+                or np.any(limits_deg[:, 0] >= 0) or np.any(limits_deg[:, 1] <= 0)):
+            raise ValueError("Expected negative and positive travel for each aileron")
     mask = trace.time_s.between(start, end).to_numpy()
     if mask.sum() < (end-start)*50 or not np.allclose(np.diff(trace.model_time_s), 4*dt):
         raise ValueError("Incomplete plant PWM time grid")
     errors = []
     for side, sign in (("left", -1), ("right", 1)):
+        curve = sign * np.asarray(angles)
+        if limits_deg is not None:
+            lo, hi = limits_deg[0 if side == "left" else 1]
+            curve = curve * np.where(curve < 0, lo / curve.min(), hi / curve.max())
         pwm = trace[f"aileron_{side}_pwm_us"].to_numpy()
         measured = trace[f"aileron_{side}_deg"].to_numpy()
         held, last, position = 1410, 0., 0.
@@ -82,7 +93,7 @@ def check_motion(trace, tau, start, end, *, previous_tick=None):
             expected[i] = prior if previous_tick is not None and previous_tick[i] else position
             if abs(value-held) > 5:
                 held = value
-            target = sign * np.interp(held, knots, angles)
+            target = np.interp(held, knots, curve)
             for _ in range(4):
                 prior = position
                 step = fraction * (.2*target + .8*last - position)  # 4 ms delay
@@ -167,7 +178,8 @@ def sweep(out, reference, data, baseline_stats, params, event, window, native_ru
     for tau, run in zip(TAUS, runs):
         verify_run(reference, run, tau)
         trace = pd.read_csv(run/"trace.csv")
-        left, right = check_motion(trace, tau, start-orig, end-orig)
+        left, right = check_motion(trace, tau, start-orig, end-orig,
+                                   limits_deg=read(run/"run_record.json").get("aileron_limits_deg"))
         if tau == 35:
             s, stats = data["X"], baseline_stats
         else:

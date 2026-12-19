@@ -16,6 +16,7 @@ import sys
 import time
 from collections import deque
 from x6pro_link import NativeLink
+from contextlib import nullcontext
 
 os.environ["MAVLINK20"] = "1"
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
@@ -349,6 +350,8 @@ def start(run):
           selectors.DefaultSelector() as selector,
           (run / "sitl_console.log").open("wb") as console,
           (run / "native_link.csv").open("w", newline="", encoding="utf-8") as native_log,
+          ((run / "native_timing.csv").open("w", newline="", encoding="utf-8")
+           if s.get("record_native_timing") else nullcontext()) as timing_log,
           (run / "tracking_command_trace.csv").open("w", newline="", encoding="utf-8") as log):
         plant.bind((guest, 0))
         link_port = plant.getsockname()[1]
@@ -359,7 +362,8 @@ def start(run):
         spare_mav2.bind((LOOPBACK, 0))
         mav_port = mav.getsockname()[1]
         sim = Tracking(run, s, get_parameters(run / "parameter_snapshot.param"))
-        native = NativeLink(s,sim.p,csv.writer(native_log)) if 'native_rate_hz' in s else None
+        native = NativeLink(s,sim.p,csv.writer(native_log),
+                            csv.writer(timing_log) if timing_log else None) if 'native_rate_hz' in s else None
         sim.mav = mavlink.MAVLink(MavOutput(sim, mav), srcSystem=GCS_ID, srcComponent=190)
         sim.mav.robust_parsing = True
         argv = [str(binary), "--model", "JSON:127.0.0.1", "--sim-port-out", str(firmware.getsockname()[1]),

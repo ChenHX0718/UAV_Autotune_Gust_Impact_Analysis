@@ -40,8 +40,9 @@ try
                 previous = fullfile(parent,strtrim(fileread(entry)));
                 r = jsondecode(fileread(fullfile(previous,"run_record.json")));
                 assert(string(r.test)==label && r.inertia_pct==points(k) && ...
+                    isfield(r,"lateral_model") && string(r.lateral_model)=="AR20" && ...
                     string(r.status)=="complete" && isfile(fullfile(previous,"trace.csv")), ...
-                    "Invalid checkpoint %s",entry);
+                    "Invalid checkpoint or older aircraft. Set newInertiaCampaign=true. File %s",entry);
                 continue
             end
             cfg = base;

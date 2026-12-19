@@ -20,8 +20,11 @@ class TestInertia(unittest.TestCase):
     def test_physical(self):
         for row in scan.cases():
             self.assertGreater(row["triangle_margin_kgm2"], .046)
-            np.testing.assert_allclose(row["Iz"]-row["Ix"], 1.101)
-            self.assertEqual(row["xz"], -.03595)
+            np.testing.assert_allclose(row["Iz"]-row["Ix"], 1.10082)
+            self.assertEqual(row["xz"], -.03591)
+        self.assertEqual(scan.cases()[6]["Ix"], 7.53261)
+        self.assertEqual(scan.cases(scan.LEGACY)[6]["Ix"], 7.533)
+        self.assertEqual(scan.cases(scan.LEGACY)[6]["xz"], -.03595)
         with self.assertRaises(ValueError):
             scan.inertia(1)
 

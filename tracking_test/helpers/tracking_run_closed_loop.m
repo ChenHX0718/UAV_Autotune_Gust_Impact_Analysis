@@ -24,11 +24,13 @@ config.scenario.rc_roll_normalized = 0;
 % channel. The test process replaces only attitude RC channels 1 and 2.
 requestedSpeed = NaN;
 if ~isempty(cfg.initial.airspeed_mps), requestedSpeed = cfg.initial.airspeed_mps; end
-[P,~] = uav.configureRun(config,runDir,InitialAirspeed=requestedSpeed);
+lateral = "";
+if isfield(cfg,"uav_a_lateral"), lateral = string(cfg.uav_a_lateral); end
+[P,~] = uav.configureRun(config,runDir,InitialAirspeed=requestedSpeed,UavALateral=lateral);
 if isfield(cfg,"inertia_pct")
     assert(cfg.profile=="x6pro_native" && ~isfield(cfg,"aileron_tau_ms") && ...
         ~isfield(cfg,"turn_factor"),"Inertia sweep requires the unmodified X6 Pro controller.");
-    assert(isequal(P.inertia,[7.533 0 -0.03595;0 1.150 0;-0.03595 0 8.634]) && ...
+    assert(isfield(P.meta,"ar20_lateral") && isequal(P.inertia,P.meta.ar20_lateral.inertia) && ...
         abs(P.mass-11.926)<1e-9 && all(P.actuator.time_constant(2:3)==.035) && ...
         all(P.actuator.delay_s(2:3)==.004),"Unexpected aircraft or servo baseline.");
     validateattributes(cfg.inertia_pct,{'numeric'},{'real','scalar','finite'});
@@ -224,8 +226,19 @@ record = struct("status","initializing","stop_reason","", ...
     "sitl_airspeed_cruise_requested_mps",parameterValue(final,"AIRSPEED_CRUISE"), ...
     "throttle_management","Original bridge P trim throttle + 0.12 times (Va_ref - Va); original limiting and FBWA throttle output.", ...
     "parameter_precedence","Clean SITL --wipe, built-in parameters, copied project defaults with baseline.param, project sensor overrides, isolation settings, approved log overrides.");
+if isfield(P.meta,"lateral_model"), record.lateral_model = P.meta.lateral_model; end
+if isfield(P.meta,"ar20_lateral"), record.ar20_lateral = P.meta.ar20_lateral; end
 if x6
+    record.aileron_limits_deg = rad2deg([P.limits.delta_LT; P.limits.delta_RT]);
+    configured = config.aircraft.surface_limits_deg;
+    expected = [configured.aileron_left(:)'; configured.aileron_right(:)'];
+    assert(max(abs(record.aileron_limits_deg-expected),[],"all")<1e-9, ...
+        "X6Pro:AileronLimits","Airframe and actuator travel limits differ.");
     record.native_rate_hz = nativeHz;
+    if isfield(cfg,"roll_preview_s")
+        link.record_native_timing = true;
+        record.roll_preview_s = cfg.roll_preview_s;
+    end
     record.parameter_precedence = "Firmware defaults, isolated project transport, active X6 Pro flight controls. No Simulink sensor overrides.";
     record.sensor_source = "SITL native sensor backend. The model receives remapped servo PWM.";
     record.flight_parameter_count = height(profile);

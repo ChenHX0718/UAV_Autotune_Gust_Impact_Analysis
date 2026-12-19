@@ -47,13 +47,16 @@ def interpolate_frame(a,b,j,n):
 
 class NativeLink:
     """One MATLAB exchange per 20 ms, one native servo handshake per SITL step."""
-    def __init__(self,s,p,writer):
+    def __init__(self,s,p,writer,timing_writer=None):
         self.n = int(s['native_rate_hz'])//50
         if self.n not in (1,20) or s['native_rate_hz']!=50*self.n or s['step_s']!=.02:
             raise ValueError("Expected 50 Hz plant interface and 50 or 1000 Hz native JSON")
         self.cal=s['plant_servo_map']
         self.p=p
         self.writer=writer
+        self.timing_writer=timing_writer
+        if timing_writer is not None:
+            timing_writer.writerow(["json_timestamp_s","native_frame","substep","sent_rc1_us","C1","C5"])
         self.prev=None
         self.current=None
         self.frame=None
@@ -77,6 +80,8 @@ class NativeLink:
         self.j+=1
         f=interpolate_frame(self.prev or self.current,self.current,self.j,self.n)
         self.submitted+=1
+        if self.timing_writer is not None:
+            self.sent_rc1=f["rc"]["rc_1"]
         if abs(f['timestamp']-self.submitted/(50*self.n))>1e-6:
             raise RuntimeError('Native JSON timestamp mismatch')
         self.last_json=(b'\n' if self.submitted==1 else b'')+json.dumps(
@@ -98,6 +103,8 @@ class NativeLink:
                 raise RuntimeError(f'Native frame mismatch {self.frame} -> {num}')
             else:
                 self.frame=num
+                if self.timing_writer is not None:
+                    self.timing_writer.writerow([self.submitted/(50*self.n),num,self.j,self.sent_rc1,pwm[0],pwm[4]])
                 if self.j<self.n:
                     return None,self.advance()
                 self.prev,self.current=self.current,None

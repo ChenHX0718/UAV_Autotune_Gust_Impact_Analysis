@@ -1,4 +1,4 @@
-function P = uav_config(aircraftId, cruiseSpeed)
+function P = uav_config(aircraftId, cruiseSpeed, uavALateral)
 %UAV_CONFIG Central plant and interface parameter file for V5.4.1.
 % Edit this file only when changing AIRCRAFT data (A -> B), not when moving
 % the project to another computer. Computer-specific paths are handled by
@@ -14,6 +14,10 @@ end
 validateattributes(cruiseSpeed,{'numeric'},{'scalar','real','finite', ...
     '>=',5.0,'<=',100.0},mfilename,'cruiseSpeed');
 
+% XFLR5 is retained for matched historical comparisons only.
+if nargin < 3 || strlength(string(uavALateral)) == 0
+    uavALateral = "AR20";
+end
 P.meta.aircraft_id = string(aircraftId);
 P.meta.model_version = "5.4.1";
 P.meta.core_revision = "v5.4.1-cleanup-20260830";
@@ -63,7 +67,18 @@ switch upper(string(aircraftId))
     case "UAV_A"
         % Rigid body and geometry
         P.mass = 11.926;                         % kg, measured
-        P.inertia = [7.533,0,-0.03595;0,1.150,0;-0.03595,0,8.634]; % kg*m^2, confirmed converted body-axis inertia about CG
+        P.meta.lateral_model = string(validatestring(uavALateral,["AR20","XFLR5"]));
+        if P.meta.lateral_model == "AR20"
+            lat = jsondecode(fileread(fullfile(P.paths.aero_data,"AR20_lateral.json")));
+            assert(lat.mass_kg == P.mass && lat.reference_speed_mps == 13 && lat.rudder_sign == -1);
+            validateattributes(lat.inertia,{'double'},{'size',[3 3],'finite','real'});
+            principal = sort(eig(lat.inertia));
+            assert(issymmetric(lat.inertia) && principal(1)>0 && sum(principal(1:2))>=principal(3));
+            P.inertia = lat.inertia;
+            P.meta.ar20_lateral = lat;
+        else
+            P.inertia = [7.533,0,-0.03595;0,1.150,0;-0.03595,0,8.634];
+        end
         P.geometry.span = 5.525419;            % m, XFLR5 primary configuration
         P.geometry.area = 1.570552;            % m^2, XFLR5 primary configuration
         P.geometry.chord = 0.284702;           % m, XFLR5 primary configuration
@@ -130,6 +145,23 @@ P.env.gust_test_hold_reference = true;         % isolate gust rejection from com
 % "table" = static CL/CD/Cm lookup versus alpha and airspeed, with the same
 %            dynamic-rate and control derivatives added as perturbations.
 P.aero = load_xflr5_aero_data(P.paths.aero_data);
+if isfield(P.meta,"ar20_lateral")
+    % Preserve the XFLR5 trim, longitudinal coefficients and drag model.
+    % The stored rudder row is already expressed in the UAV_A convention.
+    validateattributes(lat.derivatives,{'double'},{'size',[5 3],'finite','real'});
+    assert(string(lat.rows)=="beta,p,r,da,dr" && string(lat.columns)=="CY,Cl,Cn");
+    assert(lat.derivatives(4,2)>0 && lat.derivatives(5,3)<0 && lat.derivatives(2,2)<0);
+    rows = split(string(lat.rows),",");
+    cols = split(string(lat.columns),",");
+    for row = 1:numel(rows)
+        for col = 1:numel(cols)
+            key = cols(col)+"_"+rows(row);
+            assert(isfield(P.aero,key));
+            P.aero.(key) = lat.derivatives(row,col);
+        end
+    end
+    P.aero.source = "AR20 rigid lateral derivatives + XFLR5 longitudinal and drag";
+end
 P.aero.mode = "derivative";                    % derivative | table
 P.aero.moment_reference_body = ...
     P.geometry.aero_moment_reference_body;
@@ -328,6 +360,10 @@ P.source.surface_limits = "handover sheet";
 P.source.inertia = "confirmed converted body-axis inertia about CG; unchanged by v4.1";
 P.source.geometry = "XFLR5 primary configuration";
 P.source.aerodynamics = "XFLR5 supplied polar + stability/control derivative package";
+if isfield(P.meta,"ar20_lateral")
+    P.source.inertia = "AR20_lateral.json, body axes about CG";
+    P.source.aerodynamics = P.aero.source;
+end
 P.source.propulsion = "X2820 thrust-stand data at 12.7-13.3 m/s; PSU-collapse samples removed; off-speed/high-power portions are explicit extrapolation";
 P.source.cg = "XFLR5 screenshot: [0.1099,0,0.0142] m; explicit XFLR5-to-body transform";
 P.source.actuators = "1100--1900 us and measured PWM/surface map; backlash disabled for v4.2";

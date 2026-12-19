@@ -60,7 +60,7 @@ footer{font-size:13px;color:var(--muted);margin:18px 0 30px}p+p{margin-top:7px}c
 <div class="scroll" id="flight"></div>
 <details><summary>左右副翼行程换算前的 PWM 对比</summary><div class="scroll" id="pwm"></div></details></section>
 <section><h2>判据与适用范围</h2>
-<p>只改变展向质量分布对应的惯量。Iₓ 与 偏航惯量 I<sub>z</sub>增加相同绝对量，保持质量 11.926 kg、重心、Iᵧ = 1.150 kg·m²、矩阵 xz 项 −0.03595 kg·m² 不变。各组均检查主惯量及三角不等式。</p>
+<p>只改变展向质量分布对应的惯量。Iₓ 与 偏航惯量 I<sub>z</sub>增加相同绝对量，保持质量 11.926 kg、重心、Iᵧ = <span id="nomIy"></span> kg·m²、矩阵 xz 项 <span id="nomXZ"></span> kg·m² 不变。各组均检查主惯量及三角不等式。</p>
 <p>每次独立预热 20 s。控制参数取自同一组 202 项 X6 Pro 配置，陀螺滤波 20 Hz，控制与模型交换 50 Hz，SITL 接口 1000 Hz。左右副翼时间常数 35 ms，纯延迟 4 ms。模型内使用导数气动模型。</p>
 <p>T1 取 17 s 转弯窗口，角速度峰值取换向后 3 s 负峰。T2 按 0° → 10° → 0° → −10° → 0° 输入，各保持 10 s。四次动作分别对照基准中同一动作，取最不利结果。滚转角差与指令跟踪 RMSE 使用整个工况的统一时钟和模型真值。角速度峰值幅值、到峰时刻及同一时刻角差均按变化绝对值判断，其余指标只限制增幅。</p>
 <p>上升时间取 10% 到 90% 的线性插值时间差。稳定时间取进入 ±0.5° 后直到下一次切换都不再越界且至少保持 1 s 的首个时刻。超调按 10° 阶跃幅值归一化。缺少有效上升或稳定时间的动作不通过。</p>
@@ -82,8 +82,11 @@ const label=i=>i==='F'?'实飞':pct(row(i).pct);
 const color=r=>r.passed?'ok':r.T1||r.T2?'watch':'fail';
 const bad=r=>r.failed?r.failed.split('|').map(x=>names[x].split(' (')[0]).join('、'):'通过';
 const bounds=D.bounds;
+const nominal=g.find(r=>r.pct===0);
+$('nomIy').textContent=fmt(nominal.Iy,5);
+$('nomXZ').textContent=fmt(nominal.xz,5);
 $('bounds').textContent=bounds?'从基准向两侧连续通过的测试点覆盖 '+bounds.map(pct).join(' 至 '):'基准未通过，无法给出范围';
-$('sub').textContent=bounds?'对应滚转惯量 '+bounds.map(x=>fmt(7.533*(1+x/100),4)).join(' 至 ')+' kg·m²。共 '+g.filter(r=>r.passed).length+' 组同时通过 T1 和 T2。':'请先检查基准工况。';
+$('sub').textContent=bounds?'对应滚转惯量 '+bounds.map(x=>fmt(nominal.Ix*(1+x/100),4)).join(' 至 ')+' kg·m²。共 '+g.filter(r=>r.passed).length+' 组同时通过 T1 和 T2。':'请先检查基准工况。';
 $('warn').textContent='这里给出的是已测离散点的范围，点与点之间没有加密。仿真空速为 '+fmt(Math.min(...D.metrics.map(r=>r.min_Va)))+'–'+fmt(Math.max(...D.metrics.map(r=>r.max_Va)))+' m/s，气动数据表标注为 12–13 m/s。结果只用于本模型的无风敏感性筛查，不能作为实机维修放飞标准。';
 $('grid').innerHTML=g.map(r=>'<button class="'+color(r)+'" data-id="'+r.case+'">'+pct(r.pct)+'<small>'+(r.passed?'通过':r.T1?'T2 超限':r.T2?'T1 超限':'均超限')+'</small></button>').join('');
 $('metric').innerHTML=Object.keys(D.limits).map(k=>option(k,names[k])).join('');

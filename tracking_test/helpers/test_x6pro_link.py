@@ -19,11 +19,11 @@ def plant(i):
         velocity=[0,0,0],position=[0,i,0],velocity_wind=[0,0,0],airspeed=13))
 
 class LinkTests(unittest.TestCase):
-    def make(self,hz):
+    def make(self,hz,timing_writer=None):
         cfg=dict(step_s=.02,plant_servo_map=CAL,native_rate_hz=hz)
         class Sink:
             def writerow(self,row):pass
-        self.link=NativeLink(cfg,PARAMS,Sink())
+        self.link=NativeLink(cfg,PARAMS,Sink(),timing_writer)
         self.packet=lambda k: SERVO.pack(18458,hz,k,1530,1350,900,1550,1470,*([1500]*11))
         self.link.reply(self.packet(0))
 
@@ -53,6 +53,24 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(self.link.submitted,1)
         with self.assertRaises(RuntimeError):
             self.link.reply(self.packet(2))
+
+    def test_native_timing_excludes_retransmits_and_holds_rc(self):
+        import io
+        sink=io.StringIO()
+        self.make(1000,csv.writer(sink))
+        for i in range(2):
+            sent=self.link.submit(plant(i+1))
+            self.assertEqual(self.link.reply(self.packet(20*i)),(None,sent))
+            for j in range(1,21):
+                self.link.reply(self.packet(20*i+j))
+        rows=list(csv.DictReader(io.StringIO(sink.getvalue())))
+        self.assertEqual(len(rows),40)
+        self.assertEqual([int(r["sent_rc1_us"]) for r in rows],[1]*39+[2])
+        for k,r in enumerate(rows,1):
+            self.assertEqual(float(r["json_timestamp_s"]),k/1000)
+            self.assertEqual(int(r["native_frame"]),k)
+            self.assertEqual(int(r["substep"]),(k-1)%20+1)
+            self.assertEqual((r["C1"],r["C5"]),("1530","1470"))
 
     def test_bad_time(self):
         self.make(1000)

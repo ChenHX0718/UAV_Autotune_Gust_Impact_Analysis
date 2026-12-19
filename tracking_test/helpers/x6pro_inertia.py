@@ -14,7 +14,9 @@ from x6pro_tau_replay import (BASE, ORIGIN, START, END, analyze, capture, check_
 from x6pro_pwm import check_coverage, window_stats
 
 POINTS = (-30, -20, -15, -10, -5, -2, 0, 2, 5, 10, 15, 20, 30)
-NOMINAL = np.array([[7.533, 0, -.03595], [0, 1.15, 0], [-.03595, 0, 8.634]])
+LEGACY = np.array([[7.533, 0, -.03595], [0, 1.15, 0], [-.03595, 0, 8.634]])
+AR20 = read(Path(__file__).resolve().parents[2] / "model/aircraft/UAV_A/input/aero_data/AR20_lateral.json")
+NOMINAL = np.array(AR20["inertia"])
 PWM_SHA = "20cf3d84da39f960d865cbc3b038a4c990f759337704e57c67adce07d3b60e45"
 STEPS = (0, 10, 0, -10, 0)
 RATE = 50
@@ -27,20 +29,20 @@ COLUMNS = ["time_s", "request_roll_deg", "true_roll_deg", "roll_rate_deg_s",
            "C1", "C5", "aileron_left_deg", "aileron_right_deg", "aileron_sample_offset_ms"]
 
 
-def inertia(pct):
+def inertia(pct, nominal=NOMINAL):
     if pct not in POINTS:
         raise ValueError("Unexpected inertia point")
-    matrix = NOMINAL + np.diag([1., 0., 1.]) * (.01 * pct * NOMINAL[0, 0])
+    matrix = nominal + np.diag([1., 0., 1.]) * (.01 * pct * nominal[0, 0])
     eig = np.linalg.eigvalsh(matrix)
     if eig[0] <= 0 or eig[0] + eig[1] < eig[2]:
         raise ValueError("Infeasible principal moments")
     return matrix
 
 
-def cases():
+def cases(nominal=NOMINAL):
     rows = []
     for i, pct in enumerate(POINTS, 1):
-        m = inertia(pct)
+        m = inertia(pct, nominal)
         a, b, c = np.linalg.eigvalsh(m)
         rows.append(dict(case=f"A{i:02d}", pct=pct, Ix=m[0, 0], Iy=m[1, 1], Iz=m[2, 2],
                          xz=m[0, 2], triangle_margin_kgm2=a+b-c))
@@ -81,6 +83,12 @@ def load_run(run, row, task, common, archived=False):
     rec, init, link, test = (read(run / f"{s}.json") for s in
                              ("run_record", "initial_conditions", "link_config", "config"))
     check_parameters(run, params, rec, meta)
+    nominal = LEGACY if rec.get("lateral_model","XFLR5") == "XFLR5" else NOMINAL
+    if nominal is NOMINAL:
+        if rec["lateral_model"] != "AR20" or not same_inputs(rec["ar20_lateral"], AR20):
+            raise ValueError(f"Unexpected AR20 data in {run}")
+    expected = inertia(row["pct"], nominal)
+    np.testing.assert_allclose(expected[0,0], row["Ix"], rtol=0, atol=1e-10)
     if archived:
         if task != "T1" or row["pct"] or run.name != meta["cases"]["35"]["name"]:
             raise ValueError("Only the original turn is available in the local archive")
@@ -90,10 +98,10 @@ def load_run(run, row, task, common, archived=False):
                 or init["inertia_pct"] != row["pct"] or rec["actuator_delay_s"][1:3] != [.004]*2
                 or rec["actuator_time_constant_s"] != [0, .035, .035, .035, .035]):
             raise ValueError(f"Incorrect case or actuator settings in {run}")
-        np.testing.assert_allclose(rec["principal_moments_kgm2"], np.linalg.eigvalsh(inertia(row["pct"])),
+        np.testing.assert_allclose(rec["principal_moments_kgm2"], np.linalg.eigvalsh(expected),
                                    rtol=0, atol=1e-10)
     for values in rec, init:
-        np.testing.assert_allclose(values["inertia_kgm2"], inertia(row["pct"]), rtol=0, atol=1e-11)
+        np.testing.assert_allclose(values["inertia_kgm2"], expected, rtol=0, atol=1e-11)
     for key in ("inertia_pct", "inertia_kgm2", "principal_moments_kgm2"):
         init.pop(key, None)
     duration = cfg["duration_s"] if task == "T1" else 50
@@ -155,7 +163,8 @@ def load_run(run, row, task, common, archived=False):
             or not formal[["C1", "C5"]].apply(lambda s: s.between(1100, 1900)).all().all()):
         raise ValueError(f"Invalid formal samples in {run}")
     lo, hi = (START-ORIGIN, END-ORIGIN) if task == "T1" else (0, duration)
-    check_motion(trace, 35, lo, hi, previous_tick=(offset == 1))
+    check_motion(trace, 35, lo, hi, previous_tick=(offset == 1),
+                 limits_deg=rec.get("aileron_limits_deg"))
     frame = formal.loc[formal.time_s.between(lo, hi), COLUMNS].reset_index(drop=True)
     extra = None
     if task == "T1":
@@ -303,7 +312,13 @@ def main(campaign, partial=False):
     flight = flight_reference()
     comparisons.append(dict(case="F", **event_metrics(flight, EV)))
     samples.append(sample_table("F", flight, START, END, EV))
-    for row in sorted(cases(), key=lambda x: abs(x["pct"])):
+    # Pre-AR20 checkpoints keep their original nominal matrix. Never combine campaigns.
+    name = (campaign / "T1_A07.txt").read_text(encoding="utf-8-sig").strip()
+    if Path(name).name != name or not name.endswith("_T1_A07_x6pro_native"):
+        raise ValueError("Invalid nominal checkpoint")
+    reference = read(campaign.parent / name / "run_record.json")
+    grid = cases(NOMINAL if reference.get("lateral_model")=="AR20" else LEGACY)
+    for row in sorted(grid, key=lambda x: abs(x["pct"])):
         for task in ("T1", "T2"):
             key = task+"_"+row["case"]
             ref = campaign / (key+".txt")
@@ -327,7 +342,7 @@ def main(campaign, partial=False):
     if not checks:
         raise ValueError("No complete simulations available")
     paired = []
-    for row in cases():
+    for row in grid:
         scores = {c["task"]:c for c in checks if c["case"] == row["case"]}
         if len(scores) == 2:
             paired.append(dict(**row, T1=scores["T1"]["passed"], T2=scores["T2"]["passed"],

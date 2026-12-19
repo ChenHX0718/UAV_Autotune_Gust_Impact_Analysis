@@ -99,9 +99,12 @@ def capture(run, tau, params, config):
     # Outside samples are included only to bracket the two window boundaries.
     def trim(t, *ys):
         return np.column_stack([t, *ys])[(t >= START - .08) & (t <= END + .08)]
-    return dict(trace=trace[TRACE].to_numpy(), link=link[LINK].to_numpy(),
-                imu=trim(ti, imu[:, 1]), attitude=trim(ta, att.Roll, att.DesRoll),
-                plant=trim(feedback.sim_time_s + offset, rate))
+    arrays = dict(trace=trace[TRACE].to_numpy(), link=link[LINK].to_numpy(),
+                  imu=trim(ti, imu[:, 1]), attitude=trim(ta, att.Roll, att.DesRoll),
+                  plant=trim(feedback.sim_time_s + offset, rate))
+    if "aileron_limits_deg" in rec:
+        arrays["aileron_limits_deg"] = np.asarray(rec["aileron_limits_deg"], dtype=float)
+    return arrays
 
 
 def read_list(campaign):
@@ -150,7 +153,8 @@ def extract(campaign, destination):
     for tau, run in zip(TAUS, runs):
         verify_run(runs[0], run, tau)
         arrays = capture(run, tau, params, config)
-        check_motion(pd.DataFrame(arrays["trace"], columns=TRACE), tau, START-ORIGIN, END-ORIGIN)
+        check_motion(pd.DataFrame(arrays["trace"], columns=TRACE), tau, START-ORIGIN, END-ORIGIN,
+                     limits_deg=arrays.get("aileron_limits_deg"))
         file = destination / f"{tau}ms.npz"
         np.savez_compressed(file, **arrays)
         meta["cases"][str(tau)] = dict(name=run.name, sha256=digest(file))
@@ -194,7 +198,8 @@ def validate_grid(t):
 def analyze(tau, name, arrays, flight, warmup):
     trace = pd.DataFrame(arrays["trace"], columns=TRACE)
     link = pd.DataFrame(arrays["link"], columns=LINK)
-    left, right = check_motion(trace, tau, START-ORIGIN, END-ORIGIN)
+    left, right = check_motion(trace, tau, START-ORIGIN, END-ORIGIN,
+                               limits_deg=arrays.get("aileron_limits_deg"))
     peaks = actuator_peaks(trace, link, warmup, ORIGIN, EV)
     ti, imup = arrays["imu"].T
     ta, roll, cmd = arrays["attitude"].T
