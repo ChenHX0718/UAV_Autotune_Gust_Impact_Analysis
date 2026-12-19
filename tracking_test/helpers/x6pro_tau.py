@@ -56,7 +56,7 @@ def verify_run(reference, run, tau, reference_tau=35):
         raise ValueError(f"Firmware, timing or transport mismatch in {run}")
 
 
-def check_motion(trace, tau, start, end):
+def check_motion(trace, tau, start, end, *, previous_tick=None):
     """Verify actual servo dynamics independently, including the archived 35 ms run.
 
     Use mapped plant PWM only for this check. Roll responses always come from
@@ -75,12 +75,16 @@ def check_motion(trace, tau, start, end):
         measured = trace[f"aileron_{side}_deg"].to_numpy()
         held, last, position = 1410, 0., 0.
         expected = np.empty(len(pwm))
+        prior = position
         for i, value in enumerate(pwm):
-            expected[i] = position  # Outputs precede the four 5 ms actuator updates.
+            # Some previous-hold exports sample one actuator tick early.
+            # Only use this when independently established by the frame counter.
+            expected[i] = prior if previous_tick is not None and previous_tick[i] else position
             if abs(value-held) > 5:
                 held = value
             target = sign * np.interp(held, knots, angles)
             for _ in range(4):
+                prior = position
                 step = fraction * (.2*target + .8*last - position)  # 4 ms delay
                 position += max(-370*dt, min(370*dt, step))
                 last = target

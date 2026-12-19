@@ -1,5 +1,26 @@
 # 姿态跟踪测试
 
+## 展向质量分布与转动惯量敏感性
+
+**直接查看已完成结果**　下载后用浏览器打开 [inertia.html](reports/inertia_20261218/inertia.html)。网页已内嵌 13 组惯量的曲线和指标。另见[结果、图解与离线复核方法](reports/inertia_20261218/README.md)。只有需要新仿真时才执行下面的 MATLAB 入口。
+
+从仓库根目录在 MATLAB 执行 `run('tracking_test/run_x6pro_inertia.m')`。使用与[副翼分析](baselines/x6pro_turn/README.md)相同的 MATLAB、Python、WSL 和 ArduPlane 环境。代码从仓库读取指令、202 项参数及实飞参考，无需本机的原始 BIN、历史转弯数据或旧仿真目录。T1、T2 为本次惯量试验的编号，与通用跟踪测试中的编号独立。
+
+- 扫描 Iₓ 相对 7.533 kg·m² 的 0、±2%、±5%、±10%、±15%、±20%、±30%。I_z 同步增加相同绝对量，Iᵧ、xz 项、质量和重心不变。只在仿真副本设置惯量，不更改保存的飞机模型。
+- 每组单独启动两个闭环，均预热 20 s。T1 回放实飞转弯指令，取 1513–1530 s。T2 保持配平俯仰，滚转按 0°、10°、0°、−10°、0° 各保持 10 s。固定 35 ms 副翼时间常数及 4 ms 纯延迟。
+- 在 `results/X6Pro_inertia_*/` 查看 `status.txt`。每次通过后，`T1_A07.txt` 等文件记录该次仿真的相对目录名。正常中断后重新执行入口可续跑。若 MATLAB 异常退出留下 `running.lock`，先确认原批次已停止，再移除对应批次的锁文件。需完全重跑时将入口的 `newInertiaCampaign` 设为 `true`。
+- 以模型真值对同一指令的响应为主。T1 比较换向后 3 s 的角速度负峰、17 s 内的最大同刻角差和请求角跟踪 RMSE。T2 比较四个阶跃各自的峰值和瞬态指标，并对全程计算同刻角差及跟踪 RMSE。实飞 IMU、姿态和行程换算前的 C1、C5 只用于 T1 的对照记录。
+
+批次结束后自动生成 `inertia.html`、`inertia_summary.csv`（两项联合判定）、`inertia_performance.csv`（各项最不利变化）、`inertia_events.csv`（换向和四次阶跃）、`inertia_flight_comparison.csv`（实飞对照）、两份时序表及 `provenance.json`。如需独立复算，在仓库根目录执行下列 PowerShell 命令。仿真期间可在第二行末尾加 `--partial` 核对已完成工况，输出到批次的 `progress` 子目录。
+
+```powershell
+$batch = Get-ChildItem tracking_test/results -Directory -Filter 'X6Pro_inertia_*' | Sort-Object Name | Select-Object -Last 1
+python -X utf8 tracking_test/helpers/x6pro_inertia.py --campaign $batch.FullName
+python -X utf8 -m unittest discover -s tracking_test/helpers -p "test_x6pro*.py" -v
+```
+
+判据和计算方式在离线报告末尾。结果只能说明上述测试点的响应变化。无风、固定质量和重心的模拟没有覆盖实际修补导致的其他变化。
+
 ## 在另一台电脑复现副翼时间常数分析
 
 从仓库根目录执行以下命令。两种方式均不需要原始飞行日志或旧结果目录。详见 [基准包、依赖和运行说明](baselines/x6pro_turn/README.md)。

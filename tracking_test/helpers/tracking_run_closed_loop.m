@@ -25,6 +25,19 @@ config.scenario.rc_roll_normalized = 0;
 requestedSpeed = NaN;
 if ~isempty(cfg.initial.airspeed_mps), requestedSpeed = cfg.initial.airspeed_mps; end
 [P,~] = uav.configureRun(config,runDir,InitialAirspeed=requestedSpeed);
+if isfield(cfg,"inertia_pct")
+    assert(cfg.profile=="x6pro_native" && ~isfield(cfg,"aileron_tau_ms") && ...
+        ~isfield(cfg,"turn_factor"),"Inertia sweep requires the unmodified X6 Pro controller.");
+    assert(isequal(P.inertia,[7.533 0 -0.03595;0 1.150 0;-0.03595 0 8.634]) && ...
+        abs(P.mass-11.926)<1e-9 && all(P.actuator.time_constant(2:3)==.035) && ...
+        all(P.actuator.delay_s(2:3)==.004),"Unexpected aircraft or servo baseline.");
+    validateattributes(cfg.inertia_pct,{'numeric'},{'real','scalar','finite'});
+    assert(ismember(abs(cfg.inertia_pct),[0 2 5 10 15 20 30]),"Invalid sweep point.");
+    % Spanwise redistribution at fixed mass and CG. Leave pitch and xz unchanged.
+    P.inertia = P.inertia + diag([1 0 1])*(P.inertia(1,1)*cfg.inertia_pct/100);
+    moments = sort(eig(P.inertia));
+    assert(moments(1)>0 && moments(1)+moments(2)>=moments(3),"Invalid principal moments.");
+end
 if isfield(cfg,"aileron_tau_ms")
     % Local simulation override only. Keep every other actuator at its nominal value.
     assert(isequal(double(P.actuator.time_constant(:)),[0;.035;.035;.035;.035]), ...
@@ -228,6 +241,12 @@ if isfield(cfg,"aileron_tau_ms")
     record.aileron_tau_ms = cfg.aileron_tau_ms;
     record.actuator_time_constant_s = P.actuator.time_constant(:);
 end
+if isfield(cfg,"inertia_pct")
+    record.inertia_pct = cfg.inertia_pct;
+    record.principal_moments_kgm2 = moments;
+    record.actuator_time_constant_s = P.actuator.time_constant(:);
+    record.actuator_delay_s = P.actuator.delay_s(:);
+end
 writeJson(fullfile(runDir,"link_config.json"),link);
 writeJson(fullfile(runDir,"initial_conditions.json"),record);
 
@@ -235,7 +254,7 @@ modelName = string(config.project.model_name);
 modelFile = fullfile(projectRoot,"model",modelName+".slx");
 assert(~bdIsLoaded(modelName),"Tracking:ExistingModel", ...
     "Close existing model %s before the test to avoid using an unrelated loaded copy.",modelName);
-if isfield(cfg,"replay")
+if isfield(cfg,"replay") || isfield(cfg,"inertia_pct")
     % Simulink can create an autosave beside the model after adding the
     % in-memory stop monitor. Keep even that backup inside this run.
     runModelFile = fullfile(runDir,modelName+".slx");

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>展向质量分布与滚转响应 · X6 Pro</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#132f3e;--muted:#52687a;--teal:#076c66;--grid:#dce6ec;--red:#ac3932;--blue:#305cc2}
+body{margin:0;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:#f2f5f7;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h1{font-size:28px;letter-spacing:.5px}h2{font-size:19px}h3{font-size:15px}
+header{background:#102f3e;color:#fff}main,.wrap{max-width:1230px;margin:auto;padding:22px 26px}header small{color:#82ddd1;letter-spacing:1.6px;font-weight:650}header p{color:#cbdce4;margin-top:5px}
+section,article{min-width:0;border:1px solid var(--grid);background:#fff;border-radius:9px;margin-bottom:16px;padding:17px 19px}
+.caption,summary,small{font-size:13px}.caption{color:var(--muted)}.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}.top h2{color:var(--teal);font-size:25px}
+.warn{background:#fff5dd;border-left:4px solid #dc9324;color:#76500f;padding:10px 14px;margin-top:12px;font-size:14px}
+button,select{background:#fff;border:1px solid #b6c8d3;border-radius:6px;font:inherit;color:inherit;padding:6px 12px;cursor:pointer}
+button:hover,select:hover{border-color:#0d726b}button.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+#grid{display:grid;grid-template-columns:repeat(13,1fr);gap:5px;margin:16px 0 10px}
+#grid button{padding:9px 1px;border:1px solid transparent;font-size:16px;font-weight:650}#grid button small{display:block;font-size:12px;font-weight:400}
+#grid .chosen,tr.selected{outline:2px solid var(--ink);outline-offset:-2px}
+.ok{color:#096659;background:#e0f3ee}.fail,.bad{color:#9e3431;background:#ffebe8}.watch{color:#825008;background:#fff0cc}
+nav{display:flex;gap:6px;flex-wrap:wrap}.scroll{overflow-x:auto}table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:14px}
+th,td{padding:7px 9px;border-bottom:1px solid #dfe9ed;text-align:right}th{background:#edf3f6;font-size:13px;font-weight:600}th:first-child,td:first-child{text-align:left}
+tr[data-id]{cursor:pointer}tr[data-id]:hover{background:#f0f7fb}details{margin-top:12px}summary{color:#175b72;cursor:pointer;font-weight:600}
+canvas{width:100%;height:225px;display:block;touch-action:pan-y}#profile{height:252px}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:8px}.legend i{display:inline-block;width:20px;border-top:3px solid;vertical-align:middle;margin-right:5px}
+#hint{font-size:13px;min-height:24px;color:#16405b}#verdict{margin:8px 0 12px}#verdict b{display:inline-block;padding:2px 8px;border-radius:4px}
+footer{font-size:13px;color:var(--muted);margin:18px 0 30px}p+p{margin-top:7px}code{font-size:13px}
+@media(max-width:850px){.pair{grid-template-columns:1fr}#grid{grid-template-columns:repeat(7,1fr)}main,.wrap{padding:14px 10px}section,article{padding:13px 12px}h1{font-size:22px}button,select{font-size:14px;padding:6px 9px}}
+@media(max-width:490px){#grid{grid-template-columns:repeat(5,1fr)}.top h2{font-size:22px}}
+</style>
+<header><div class="wrap"><small>CHX　 /　 X6 PRO　 /　 FBWA</small><h1>转动惯量对滚转跟踪性能的影响</h1>
+<p>13 组惯量　·　26 次独立闭环仿真　·　固定控制参数　·　无风</p></div></header>
+<main>
+<section class="top"><h2 id="bounds"></h2><p id="sub"></p>
+<div id="grid"></div>
+<p class="caption">点击惯量变化量查看相应曲线。绿色代表两项均通过，黄色代表一项未通过，红色代表两项均未通过。百分比均相对原始 Iₓ。</p>
+<div class="warn" id="warn"></div></section>
+<section><div class="row"><h2>性能变化与筛查阈值</h2><select id="metric" aria-label="选择性能指标"></select></div>
+<div id="keys" class="legend"></div><canvas id="profile"></canvas><p id="metricnote" class="caption"></p>
+<details><summary>展开全部惯量点的判定依据</summary><div class="scroll" id="all"></div></details></section>
+<section id="recovery"><div class="row"><h2>回正时的稳定时间为何会跳变</h2><select id="recoveryCase" aria-label="回正工况"></select></div>
+<div class="legend" id="recoveryLegend"></div>
+<div class="pair"><div><h3>−10° 回正后的滚转角 (°)</h3><canvas id="returnAngle"></canvas></div>
+<div><h3>接近 +0.5° 上限的局部放大 (°)</h3><canvas id="returnDetail"></canvas></div></div>
+<p class="caption" id="recoveryHint"></p><p id="recoveryText"></p>
+</section>
+<section><div class="row"><h2>响应曲线</h2><select id="which" aria-label="选择惯量工况"></select></div>
+<p id="verdict"></p>
+<div class="row"><nav id="modes"><button data-mode="T1">T1　转弯回放</button><button data-mode="T2">T2　滚转阶跃</button><button data-mode="log">与实飞对照</button></nav>
+<select id="window" aria-label="选择时间窗口"></select></div>
+<div id="legend" class="legend"></div><div id="hint" aria-live="polite"></div>
+<div class="pair">
+<div><h3 id="pname"></h3><canvas id="p"></canvas></div>
+<div><h3 id="aname"></h3><canvas id="roll"></canvas></div>
+<div><h3>左副翼 C1 · 原始 PWM (μs)</h3><canvas id="C1"></canvas></div>
+<div><h3>右副翼 C5 · 原始 PWM (μs)</h3><canvas id="C5"></canvas></div>
+</div>
+<p class="caption" id="clock"></p>
+<div class="scroll" id="events"></div></section>
+<section><h2>实飞对照记录</h2><p class="caption">仅供解释差异，不参与筛选。峰值和过零取换向后 3 s。角速度单位为 °/s，滚转角单位为 °，时间单位为 ms。</p>
+<div class="scroll" id="flight"></div>
+<details><summary>左右副翼行程换算前的 PWM 对比</summary><div class="scroll" id="pwm"></div></details></section>
+<section><h2>判据与适用范围</h2>
+<p>只改变展向质量分布对应的惯量。Iₓ 与 偏航惯量 I<sub>z</sub>增加相同绝对量，保持质量 11.926 kg、重心、Iᵧ = 1.150 kg·m²、矩阵 xz 项 −0.03595 kg·m² 不变。各组均检查主惯量及三角不等式。</p>
+<p>每次独立预热 20 s。控制参数取自同一组 202 项 X6 Pro 配置，陀螺滤波 20 Hz，控制与模型交换 50 Hz，SITL 接口 1000 Hz。左右副翼时间常数 35 ms，纯延迟 4 ms。模型内使用导数气动模型。</p>
+<p>T1 取 17 s 转弯窗口，角速度峰值取换向后 3 s 负峰。T2 按 0° → 10° → 0° → −10° → 0° 输入，各保持 10 s。四次动作分别对照基准中同一动作，取最不利结果。滚转角差与指令跟踪 RMSE 使用整个工况的统一时钟和模型真值。角速度峰值幅值、到峰时刻及同一时刻角差均按变化绝对值判断，其余指标只限制增幅。</p>
+<p>上升时间取 10% 到 90% 的线性插值时间差。稳定时间取进入 ±0.5° 后直到下一次切换都不再越界且至少保持 1 s 的首个时刻。超调按 10° 阶跃幅值归一化。缺少有效上升或稳定时间的动作不通过。</p>
+<p>持续饱和按舵面达到行程端点或原始副翼 PWM 达到限位连续 ≥0.5 s 筛查。持续振荡检查 T1 末 4 s 与 T2 各平台末 4 s，跟踪误差相对中位数在 ±0.5° 两侧交替跨越至少 6 次时标记。自动筛查不能代替完整稳定性分析。</p>
+<p>实飞对照使用实飞日志 1513–1530 s，换向时刻为 1517.770335 s。仿真角速度在实飞时刻做线性插值，姿态取最近的历史记录，原始 PWM 按零阶保持计算时间加权误差。保留两侧各自时钟，没有按峰值对齐。</p>
+<p>T2 每段按左闭右开取 500 个采样点，合计 2500 点。50.00 s 是仿真结束边界，不参与统计。导出舵角时，个别时间戳因浮点舍入取到上一拍。按帧号核对，时序文件中的 aileron_sample_offset_ms 以 −5 标记这些采样点。原始 PWM 取自通信帧，滚转角与角速度另用闭环反馈逐点核对。</p>
+</section>
+<footer id="source"></footer></main>
+<script>
+const D=@@DATA@@;
+const $=id=>document.getElementById(id), fmt=(v,n=2)=>v==null?'—':Number(v).toFixed(n), pct=x=>(x>0?'+':'')+x+'%',g=D.grid,
+ blue='#305cc2', teal='#00766f', orange='#c55022', grey='#71818f', red='#bd473b', amber='#a37217';
+const names={peak_change_pct:'角速度峰值变化 (%)',peak_shift_ms:'到峰时间变化 (ms)',max_roll_diff_deg:'最大滚转角差 (°)',rmse_change_pct:'跟踪 RMSE 增幅 (%)',rise_change_pct:'上升时间增幅 (%)',settle_change_pct:'稳定时间增幅 (%)',overshoot_change_pp:'超调增量 (百分点)',oscillation:'持续振荡',saturation_s:'持续饱和'};
+const option=(key,label)=>'<option value="'+key+'">'+label+'</option>';
+const nav=(items)=>items.map(([c,s])=>'<span><i style="border-color:'+c+'"></i>'+s+'</span>').join('');
+let id='A10',mode='T1', range=[-.5,3];
+const row=i=>g.find(r=>r.case===i),score=(i,t)=>D.metrics.find(m=>m.case===i&&m.task===t);
+const label=i=>i==='F'?'实飞':pct(row(i).pct);
+const color=r=>r.passed?'ok':r.T1||r.T2?'watch':'fail';
+const bad=r=>r.failed?r.failed.split('|').map(x=>names[x].split(' (')[0]).join('、'):'通过';
+const bounds=D.bounds;
+$('bounds').textContent=bounds?'从基准向两侧连续通过的测试点覆盖 '+bounds.map(pct).join(' 至 '):'基准未通过，无法给出范围';
+$('sub').textContent=bounds?'对应滚转惯量 '+bounds.map(x=>fmt(7.533*(1+x/100),4)).join(' 至 ')+' kg·m²。共 '+g.filter(r=>r.passed).length+' 组同时通过 T1 和 T2。':'请先检查基准工况。';
+$('warn').textContent='这里给出的是已测离散点的范围，点与点之间没有加密。仿真空速为 '+fmt(Math.min(...D.metrics.map(r=>r.min_Va)))+'–'+fmt(Math.max(...D.metrics.map(r=>r.max_Va)))+' m/s，气动数据表标注为 12–13 m/s。结果只用于本模型的无风敏感性筛查，不能作为实机维修放飞标准。';
+$('grid').innerHTML=g.map(r=>'<button class="'+color(r)+'" data-id="'+r.case+'">'+pct(r.pct)+'<small>'+(r.passed?'通过':r.T1?'T2 超限':r.T2?'T1 超限':'均超限')+'</small></button>').join('');
+$('metric').innerHTML=Object.keys(D.limits).map(k=>option(k,names[k])).join('');
+$('which').innerHTML=g.map(r=>option(r.case,r.case+'　'+pct(r.pct)+'　'+fmt(r.Ix,4)+' kg·m²')).join('');
+$('source').textContent='ArduPlane 4.7.0　·　固件 SHA-256 前 12 位 '+D.binary+'　·　模型 SHA-256 前 12 位 '+D.model+'　·　离线报告';
+function table(where,titles,rows){
+ $(where).innerHTML='<table><thead><tr>'+titles.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(([i,...a])=>'<tr '+(i&&i!=='F'?'data-id="'+i+'"':'')+'>'+a.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+const metricCell=(r,k)=>r[k]==null?'—':r[k]>D.limits[k]+1e-8?'<b class="bad">'+fmt(r[k])+'</b>':fmt(r[k]);
+table('all',['Iₓ','工况','峰值 Δ %','到峰 Δ ms','角差 °','跟踪 RMSE °','RMSE Δ %','上升 Δ %','稳定 Δ %','超调 Δ 百分点','筛查'],D.metrics.map(r=>[r.case,label(r.case),r.task,...Object.keys(D.limits).slice(0,3).map(k=>metricCell(r,k)),fmt(r.rmse_deg,3),...Object.keys(D.limits).slice(3).map(k=>metricCell(r,k)),bad(r)]));
+table('flight',['Iₓ','角速度负峰','到峰','滚转角负峰','到峰','滚转角过零','3 s 角速度 RMSE','3 s 角度 RMSE','17 s 角速度 RMSE','17 s 角度 RMSE'],D.compare.map(r=>[r.case,label(r.case),fmt(r.p_min),fmt(r.p_time_ms,0),fmt(r.roll_min),fmt(r.roll_time_ms,0),fmt(r.zero_ms,0),...['p_rmse_3s','roll_rmse_3s','p_rmse_17s','roll_rmse_17s'].map(k=>fmt(r[k],3))]));
+table('pwm',['Iₓ','C1 峰值 μs','C5 峰值 μs','C1 / 3 s RMSE','C5 / 3 s RMSE','C1 / 17 s RMSE','C5 / 17 s RMSE'],D.compare.map(r=>[r.case,label(r.case),...['C1','C5'].map(k=>r.case==='F'?Math.max(...D.curves.log.F[k].filter(d=>d[0]>=0&&d[0]<3).map(d=>d[1])):r[k+'_max_us']),...['C1_rmse_3s_us','C5_rmse_3s_us','C1_rmse_17s_us','C5_rmse_17s_us'].map(k=>fmt(r[k]))]));
+
+function chart(el,lines,from,to,profile=false){
+ const can=$(el), w=can.clientWidth,h=can.clientHeight,s=window.devicePixelRatio||1;
+ can.width=Math.round(w*s);can.height=Math.round(h*s);
+ const c=can.getContext('2d');c.scale(s,s);c.font='12px "Segoe UI", sans-serif';
+ const L=50,R=w-22,T=14,B=h-32;
+ const x=v=>L+(v-from)/(to-from)*(R-L);
+ const vals=lines.flatMap(l=>l.data.filter(([t,v])=>t>=from&&t<=to&&v!=null).map(d=>d[1]));
+ let lo=Math.min(...vals),hi=Math.max(...vals);if(profile){lo=Math.min(0,lo);hi=Math.max(1,hi)}
+ const detail=el==='returnDetail',recovery=detail||el==='returnAngle';
+ const pad=Math.max(detail?.002:.05,(hi-lo)*.10);lo-=pad;hi+=pad;
+ const y=v=>B-(v-lo)/(hi-lo)*(B-T);
+ function rule(a,b,j,k,color){c.beginPath();c.strokeStyle=color;c.lineWidth=1;c.moveTo(a,b);c.lineTo(j,k);c.stroke()}
+ c.fillStyle='#546b7d';c.textAlign='right';
+ for(let i=0;i<=4;i++){let v=lo+i*(hi-lo)/4;rule(L,y(v),R,y(v),'#e4ecf0');c.fillText(v.toFixed(detail?3:hi-lo>=25?0:hi-lo>2?1:2),L-7,y(v)+4)}
+ c.textAlign='center';let ticks=profile?(w<500?4:6):(w<500?4:6);
+ for(let i=0;i<=ticks;i++){let v=from+i*(to-from)/ticks;rule(x(v),T,x(v),B,'#ecf0f4');c.fillText((profile?fmt(v,0)+'%':Number(v.toFixed(2))+' s'),x(v),B+19)}
+ if(lo<0&&hi>0)rule(L,y(0),R,y(0),'#b9cdd6');
+ if(profile){rule(x(row(id).pct),T,x(row(id).pct),B,'#657b87')}
+ c.save();c.beginPath();c.rect(L,T,R-L,B-T);c.clip();
+ for(const a of lines){
+  c.strokeStyle=a.color;c.lineWidth=a.width||1.9;c.setLineDash(a.dash||[]);c.beginPath();let last=null;
+  for(const [t,v] of a.data){
+   if(v==null){last=null;continue}
+   if(last===null)c.moveTo(x(t),y(v));
+   else{if(a.steps)c.lineTo(x(t),y(last));c.lineTo(x(t),y(v))}
+   last=v;
+  }
+  c.stroke();c.setLineDash([]);
+  if((profile||detail)&&!a.dash)for(const [t,v] of a.data){
+   if(v==null||t<from||t>to)continue;c.fillStyle=detail&&v>.5?red:a.color;c.beginPath();c.arc(x(t),y(v),profile&&row(id).pct===t?5:3,0,Math.PI*2);c.fill();
+  }
+ }
+ c.restore();
+ const cursor=e=>from+Math.max(0,Math.min(1,(e.clientX-can.getBoundingClientRect().left-L)/(R-L)))*(to-from);
+ function nearest(t){return g.reduce((p,n)=>Math.abs(n.pct-t)<Math.abs(p.pct-t)?n:p)}
+ if(profile)can.onclick=e=>choose(nearest(cursor(e)).case);
+ can.onpointermove=e=>{
+  const t=profile?nearest(cursor(e)).pct:cursor(e);
+  const get=a=>{let d=a.data, j=0;while(j+1<d.length&&d[j+1][0]<=t+1e-8)j++;if(!a.steps&&j+1<d.length&&d[j+1][0]-t<t-d[j][0])j++;return d[j][1]};
+  $(profile?'metricnote':recovery?'recoveryHint':'hint').textContent=(profile?'Iₓ '+pct(t):fmt(t,3)+' s')+'　'+lines.map(a=>a.label+' '+fmt(get(a),detail?4:el[0]==='C'?0:2)).join('　');
+ };
+}
+function recovery(){
+ const key=$('recoveryCase').value, target=label(key);
+ const tail=i=>D.curves.T2[i].roll.slice(2000,2500).map((v,j)=>[j/50,v]);
+ const base=tail('A07'), selected=tail(key);
+ const peak=selected.reduce((a,b)=>a[1]>b[1]?a:b);
+ const st=i=>D.events.find(e=>e.case===i&&e.task==='T2'&&e.start_s===40).settle_s;
+ const hit=selected.filter(d=>Math.abs(d[1])<=.5)[0];
+ const beyond=selected.filter(d=>d[1]>.5);
+ const a=peak[0]-.22,b=peak[0]+.22;
+ const limit={label:'上限',data:[[0,.5],[10,.5]],color:red,dash:[5,3]};
+ const sample={label:target,data:selected,color:orange};
+ const items=[{label:'基准',data:base,color:blue},sample,limit,{label:'下限',data:[[0,-.5],[10,-.5]],color:red,dash:[5,3]}];
+ $('recoveryLegend').innerHTML=nav([[blue,'基准 0%'],[orange,'所选 '+target],[red,'稳定带 ±0.5°']]);
+ chart('returnAngle',items,.56,2.8);
+ chart('returnDetail',[sample,limit],a,b);
+ $('recoveryHint').textContent='横轴为 −10° 回正指令发出后的时间，右图标出每个 20 ms 采样点。';
+ $('recoveryText').textContent=target+' 组在 '+fmt(hit?.[0])+' s 首次进入稳定带，随后反向峰值为 '+fmt(peak[1],4)+'°。'+(beyond.length?'共有 '+beyond.length+' 个点高于 +0.5°，最大超出 '+fmt(peak[1]-.5,4)+'°。':'没有采样点超过 +0.5°。')+'按最后一次进入稳定带计算，基准与该组的稳定时间分别为 '+fmt(st('A07'))+' s 和 '+fmt(st(key))+' s。';
+}
+$('recoveryCase').innerHTML=g.filter(r=>r.pct!==0).map(r=>option(r.case,'Iₓ '+label(r.case))).join('');
+$('recoveryCase').value='A13';$('recoveryCase').onchange=recovery;recovery();
+function profile(){
+ const k=$('metric').value,lim=D.limits[k],lines=[];
+ for(const [task,c] of [['T1',blue],['T2',teal]]){
+  const data=g.map(r=>[r.pct,score(r.case,task)[k]]);
+  if(data.some(d=>d[1]!=null))lines.push({label:task,color:c,data});
+ }
+ lines.push({label:'阈值',color:red,data:[[-30,lim],[30,lim]],dash:[6,4]});
+ $('keys').innerHTML=nav(lines.map(a=>[a.color,a.label+(a.label==='阈值'?' '+lim:'')]));
+ $('metricnote').textContent='点击曲线选取对应的惯量点。连线只表示趋势，T2 各项均取四次阶跃中最不利的变化。';
+ chart('profile',lines,-30,30,true);
+}
+function choose(v){
+ id=v;$('which').value=id;
+ document.querySelectorAll('[data-id]').forEach(e=>{e.classList.toggle(e.tagName==='TR'?'selected':'chosen',e.dataset.id===id)});
+ let r=row(id);
+ $('verdict').innerHTML='<b class="'+color(r)+'">'+label(id)+'</b>　Iₓ '+fmt(r.Ix,4)+'　I<sub>z</sub> '+fmt(r.Iz,4)+' kg·m²　　T1 '+bad(score(id,'T1'))+'　 /　 T2 '+bad(score(id,'T2'));
+ profile();curves();
+}
+function curves(){
+ const log=mode==='log', task=log?'T1':mode;
+ const defs=[['A07',blue,'基准 0%']];
+ if(id!=='A07')defs.push([id,orange,'所选 '+label(id)]);
+ if(log)defs.push(['F',teal,'实飞']);
+ $('legend').innerHTML=nav([...defs.map(d=>[d[1],d[2]]),[grey,'滚转指令']]);
+ $('hint').textContent='将指针移到曲线上查看采样值。';
+ $('pname').textContent=(log?'IMU 滚转角速度':'模型滚转角速度')+' (°/s)';
+ $('aname').textContent=(log?'飞控估计滚转角':'模型滚转角')+' (°)';
+ $('clock').textContent=task==='T1'?'横轴为相对实飞指令换向的时间。'+(log?'角速度与姿态采用各自的飞控记录。':'角速度与姿态采用机体模型真值。'):'横轴为预热结束后的时间。角速度与姿态均采用机体模型真值。';
+ function series(i,k){
+  if(log&&(i==='F'||k==='p'||k==='roll'||k==='target'))return D.curves.log[i][k];
+  return D.curves[task][i][k].map((v,j)=>[task==='T1'?j/50+10-D.turn:j/50,v]);
+ }
+ for(const key of ['p','roll','C1','C5']){
+  let lines=defs.map(([i,c,n])=>({label:n,color:c,data:series(i,key),steps:key[0]==='C',width:i==='A07'?2.6:1.8}));
+  if(key==='roll')lines.unshift({label:'指令',color:grey,data:series(log?'F':'A07','target'),steps:true,dash:[4,3]});
+  chart(key,lines,...range);
+ }
+ const ev=D.events.filter(e=>e.task===task&&(e.case===id||e.case==='A07')).sort((a,b)=>a.start_s-b.start_s||Math.abs(a.pct)-Math.abs(b.pct));
+ if(log){$('events').innerHTML='';return}
+ const titles=['Iₓ','目标','角速度峰值 °/s','到峰 ms','峰值变化 %','到峰变化 ms'];
+ if(task==='T2')titles.push('上升 s','稳定 s','超调 %','上升 Δ %','稳定 Δ %','超调 Δ 百分点');
+ table('events',titles,ev.map(e=>{
+  let a=[e.case,label(e.case),task==='T1'?'换向':e.start_s+' s → '+e.command_deg+'°',fmt(e.peak_deg_s),fmt(e.time_ms,0),metricCell(e,'peak_change_pct'),metricCell(e,'peak_shift_ms')];
+  if(task==='T2')a.push(fmt(e.rise_s,3),fmt(e.settle_s,3),fmt(e.overshoot_pct),...['rise_change_pct','settle_change_pct','overshoot_change_pp'].map(k=>metricCell(e,k)));
+  return a;
+ }));
+}
+function changeMode(now){
+ mode=now;document.querySelectorAll('[data-mode]').forEach(e=>e.classList.toggle('active',e.dataset.mode===mode));
+ let views=now==='T2'?[['全程',0,50],['0° 到 10°',9.5,13],['10° 回正',19.5,23],['0° 到 −10°',29.5,33],['−10° 回正',39.5,43]]:[['换向前后',-.5,3],['换向放大',-.1,.9],['完整 17 s',10-D.turn,27-D.turn]];
+ $('window').innerHTML=views.map(([title,a,b],i)=>option(i,title)).join('');
+ $('window').onchange=()=>{range=views[+$('window').value].slice(1);curves()};
+ $('window').onchange();
+}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-id]'),b=e.target.closest('[data-mode]');if(a)choose(a.dataset.id);if(b)changeMode(b.dataset.mode)});
+$('which').onchange=()=>choose($('which').value);$('metric').onchange=profile;
+window.addEventListener('resize',()=>{profile();curves();recovery()});
+changeMode('T1');choose(id);
+</script></html>

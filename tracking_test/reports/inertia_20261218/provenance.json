@@ -1,0 +1,48 @@
+{
+  "runs": {
+    "T1_A07": "20261218_192110_645_T1_A07_x6pro_native",
+    "T2_A07": "20261218_192554_205_T2_A07_x6pro_native",
+    "T1_A06": "20261219_100229_944_T1_A06_x6pro_native",
+    "T2_A06": "20261219_100555_125_T2_A06_x6pro_native",
+    "T1_A08": "20261219_101053_651_T1_A08_x6pro_native",
+    "T2_A08": "20261219_101424_370_T2_A08_x6pro_native",
+    "T1_A05": "20261218_202156_722_T1_A05_x6pro_native",
+    "T2_A05": "20261219_093204_070_T2_A05_x6pro_native",
+    "T1_A09": "20261219_093715_645_T1_A09_x6pro_native",
+    "T2_A09": "20261219_094044_047_T2_A09_x6pro_native",
+    "T1_A04": "20261218_193100_799_T1_A04_x6pro_native",
+    "T2_A04": "20261218_193437_130_T2_A04_x6pro_native",
+    "T1_A10": "20261218_193940_860_T1_A10_x6pro_native",
+    "T2_A10": "20261218_194308_961_T2_A10_x6pro_native",
+    "T1_A03": "20261219_094543_268_T1_A03_x6pro_native",
+    "T2_A03": "20261219_094908_450_T2_A03_x6pro_native",
+    "T1_A11": "20261219_095406_657_T1_A11_x6pro_native",
+    "T2_A11": "20261219_095731_584_T2_A11_x6pro_native",
+    "T1_A02": "20261218_194807_434_T1_A02_x6pro_native",
+    "T2_A02": "20261218_195132_889_T2_A02_x6pro_native",
+    "T1_A12": "20261218_195631_378_T1_A12_x6pro_native",
+    "T2_A12": "20261218_195957_726_T2_A12_x6pro_native",
+    "T1_A01": "20261218_200458_378_T1_A01_x6pro_native",
+    "T2_A01": "20261218_200825_332_T2_A01_x6pro_native",
+    "T1_A13": "20261218_201330_047_T1_A13_x6pro_native",
+    "T2_A13": "20261218_201656_656_T2_A13_x6pro_native"
+  },
+  "passed_grid_bounds_pct": [
+    -30,
+    20
+  ],
+  "binary_sha256": "3fe8ce8c37cb4e5d025212b50b225aaac17638fb9d67a66d61d5cc4be05e24b3",
+  "commit": "1511f27194f1dcc3728270883047bdf022b3fd53",
+  "model_sha256": "113f10a02e3bec0d6d2ef2ba0dce2cf6896af796cec469b11f9b0fddd83099ee",
+  "parameter_sha256": "6c988d2154f2bd19413cbdda80d8208ea23fbd63592fc462209f5a3b48736932",
+  "limits": {
+    "peak_change_pct": 10,
+    "peak_shift_ms": 60,
+    "max_roll_diff_deg": 1,
+    "rmse_change_pct": 10,
+    "rise_change_pct": 15,
+    "settle_change_pct": 20,
+    "overshoot_change_pp": 5
+  },
+  "pwm_sha256": "20cf3d84da39f960d865cbc3b038a4c990f759337704e57c67adce07d3b60e45"
+}
